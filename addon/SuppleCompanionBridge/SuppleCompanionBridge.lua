@@ -126,6 +126,52 @@ local function collect_skills()
   return skills
 end
 
+local function collect_talents()
+  local talents = {}
+  local tabs = {}
+  if not GetNumTalentTabs or not GetNumTalents or not GetTalentInfo then
+    return talents, tabs
+  end
+  local group = (GetActiveTalentGroup and GetActiveTalentGroup()) or nil
+  local ok_tabs, tab_count = pcall(GetNumTalentTabs)
+  tab_count = ok_tabs and tonumber(tab_count) or 0
+  for tab = 1, tab_count do
+    local tab_name = ""
+    if GetTalentTabInfo then
+      local ok_name, name = pcall(GetTalentTabInfo, tab, group)
+      if not ok_name or type(name) ~= "string" then
+        ok_name, name = pcall(GetTalentTabInfo, tab)
+      end
+      if ok_name and type(name) == "string" then tab_name = name end
+    end
+    local ok_num, num = pcall(GetNumTalents, tab, group)
+    if not ok_num or not tonumber(num) then
+      ok_num, num = pcall(GetNumTalents, tab)
+    end
+    num = ok_num and tonumber(num) or 0
+    local entries = {}
+    local points = 0
+    for index = 1, num do
+      local ok_t, a, b, c, d, e = pcall(GetTalentInfo, tab, index, group)
+      if not ok_t then
+        ok_t, a, b, c, d, e = pcall(GetTalentInfo, tab, index)
+      end
+      if ok_t then
+        local talent_name = type(a) == "string" and a or (type(b) == "string" and b or nil)
+        local rank = tonumber(e) or tonumber(d) or tonumber(c)
+        if talent_name and rank and rank > 0 then
+          rank = math.floor(rank)
+          entries[talent_name] = rank
+          points = points + rank
+        end
+      end
+    end
+    tabs[#tabs + 1] = { index = tab, name = tab_name, points = points, talents = entries }
+    talents[tab_name ~= "" and tab_name or tostring(tab)] = entries
+  end
+  return talents, tabs
+end
+
 local function ensure_db()
   if type(SuppleCompanionBridgeDB) ~= "table" then
     SuppleCompanionBridgeDB = {}
@@ -149,6 +195,7 @@ local function update_snapshot()
     local ok, value = pcall(GetMoney)
     if ok and type(value) == "number" then money = value end
   end
+  local talents, talent_tabs = collect_talents()
   local snapshot = {
     name = name,
     realm = realm,
@@ -161,7 +208,9 @@ local function update_snapshot()
     savedAt = time(),
     items = collect_items(),
     equipped = collect_equipped(),
-    skills = collect_skills()
+    skills = collect_skills(),
+    talents = talents,
+    talentTabs = talent_tabs
   }
   local key = tostring(realm) .. " - " .. tostring(name)
   db.characters[key] = snapshot

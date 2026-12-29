@@ -195,6 +195,7 @@ async function main() {
     assert.equal((await page.locator('.topnav-link[aria-current="page"]').textContent()).trim(), "Settings");
     console.log("ok - Settings page holds character import" + (await page.locator("#remote-url").count() ? " and host connection" : ""));
 
+
     // Mobile navigation touch targets and page fit.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${base}/races.html`);

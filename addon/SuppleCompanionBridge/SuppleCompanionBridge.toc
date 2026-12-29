@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Supple Companion Bridge
 ## Notes: Saves gold, inventory, equipped items and profession totals for Supple Companion. No buttons or automation.
-## Version: 0.1.0
+## Version: 0.1.1
 ## SavedVariables: SuppleCompanionBridgeDB
 SuppleCompanionBridge.lua

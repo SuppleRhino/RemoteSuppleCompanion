@@ -769,11 +769,14 @@ main.wrap{padding-top:48px;padding-bottom:84px}
   display:grid;
   grid-template-columns:1.06fr .94fr;
   gap:26px;
-  align-items:start;
+  align-items:stretch;
   margin-top:58px;
 }
-.bottom-grid .wc-keep{margin-top:0}
-.check-body,.notes-body{padding:26px 26px 24px}
+.bottom-grid > section{display:flex;min-width:0}
+.bottom-grid .wc-keep{margin-top:0;width:100%;display:flex;flex-direction:column}
+.check-body,.notes-body{padding:26px 26px 24px;display:flex;flex-direction:column;flex:1 1 auto;min-width:0}
+.notes-area{flex:1 1 auto}
+.check-list{flex:1 1 auto;align-content:start}
 
 .check-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
 .check-count{
@@ -806,10 +809,16 @@ main.wrap{padding-top:48px;padding-bottom:84px}
   list-style:none;
   margin:0;
   padding:0;
-  display:grid;
+  display:flex;
+  flex-direction:column;
   gap:8px;
 }
 .check-empty{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex:1 1 auto;
+  min-height:120px;
   border:1px dashed rgba(200,162,74,.5);
   padding:20px 16px;
   text-align:center;
@@ -1179,7 +1188,106 @@ main.wrap{padding-top:48px;padding-bottom:84px}
   .mat-need::before{content:"Still need"}
   .mat-owned .num-input{width:100%;max-width:120px}
 }
+
+/* ---------- compact crafting calculator ---------- */
+.craft-body{padding:18px 20px 18px}
+.craft-intro{margin:0 0 10px;font-size:13px;line-height:1.45}
+.craft-layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr);gap:14px;align-items:start}
+.craft-panel{min-width:0}
+.craft-panel .craft-top{
+  position:static;
+  top:auto;
+  z-index:auto;
+  margin:0 0 6px;
+  padding:0 0 6px;
+  background:none;
+  border-bottom:1px solid rgba(200,162,74,.24);
+  box-shadow:none;
+  align-items:center;
+}
+.craft-panel .craft-sub{font-size:18px}
+.craft-panel .craft-top .mini{min-height:32px;padding:0 9px;font-size:11.5px}
+.craft-panel .craft-summary-note{margin:0 0 6px;font-size:11.5px}
+.craft-items-panel .craft-items{
+  display:grid;
+  gap:0;
+  margin:0;
+  border:1px solid rgba(200,162,74,.22);
+  background:rgba(7,11,16,.55);
+}
+.craft-items-panel .empty-state{margin:0;border:0;padding:16px}
+.craft-item{padding:7px 9px;border-bottom:1px solid rgba(200,162,74,.16);background:none}
+.craft-item:last-child{border-bottom:0}
+.craft-item-head{
+  display:grid;
+  grid-template-columns:32px minmax(120px,1.15fr) 54px minmax(190px,1.6fr) auto;
+  gap:5px;
+  align-items:start;
+  margin:0;
+}
+.craft-tick{width:32px;height:32px;font-size:12px}
+.craft-item .craft-fld{display:block;min-width:0}
+.craft-item .craft-fld .lbl{
+  position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+  clip:rect(0 0 0 0);white-space:nowrap;border:0;
+}
+.craft-item .craft-input{
+  min-height:32px;
+  border-width:8px;
+  border-image-width:8px;
+  padding:0 4px;
+  font-size:12.5px;
+}
+.craft-item .num-input{
+  width:100%;
+  min-height:32px;
+  border-width:8px;
+  border-image-width:8px;
+  padding:0 2px;
+  font-size:12.5px;
+}
+.craft-materials-cell{min-width:0;display:grid;gap:4px}
+.craft-item .mat-edit-list{display:grid;gap:4px;margin:0}
+.craft-item .mat-edit-row{grid-template-columns:minmax(0,1fr) 48px 28px;gap:4px}
+.craft-item .mat-edit-row .num-input{min-height:30px;border-width:7px;border-image-width:7px;font-size:12px}
+.craft-item .mat-edit-row .icon-btn{width:28px;height:30px;font-size:13px}
+.craft-item-actions{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;align-items:center}
+.craft-item-actions .mini{min-height:30px;padding:0 7px;font-size:10.5px}
+.craft-item .craft-hint{font-size:11.5px;line-height:30px}
+.craft-item .craft-pick{margin-top:6px;padding:6px 8px}
+.craft-item .craft-pick-list{margin-top:5px;gap:5px}
+.craft-item .craft-pick-msg{font-size:11.5px}
+.craft-item.done .craft-item-head{opacity:.72}
+.craft-item.done .craft-tick{opacity:1}
+.craft-materials-panel .craft-summary{padding:4px 10px 6px;border-width:9px;border-image-width:9px}
+.craft-materials-panel .mat-head,
+.craft-materials-panel .mat-row{grid-template-columns:minmax(0,1fr) 46px 62px 62px;gap:4px}
+.craft-materials-panel .mat-head{padding:5px 0 6px;font-size:7px;letter-spacing:.05em}
+.craft-materials-panel .mat-row{padding:5px 0;font-size:12px}
+.craft-materials-panel .mat-req b{font-size:14px}
+.craft-materials-panel .mat-owned .num-input{width:56px;min-height:28px;border-width:7px;border-image-width:7px;font-size:12px}
+.craft-materials-panel .mat-need{gap:3px;font-size:11px}
+.craft-materials-panel .need-val{font-size:14px}
+.craft-materials-panel .mat-ready,
+.craft-materials-panel .mat-spare{font-size:7px}
+@media (max-width:980px){
+  .craft-layout{grid-template-columns:1fr}
+}
+@media (max-width:760px){
+  .craft-body{padding:14px 14px!important}
+  .craft-item-head{grid-template-columns:32px minmax(0,1fr) 54px;gap:5px}
+  .craft-materials-cell{grid-column:1/-1}
+  .craft-item-actions{grid-column:1/-1;justify-content:stretch}
+  .craft-item-actions .mini{flex:1 1 auto;min-height:34px}
+  .craft-materials-panel .mat-head,
+  .craft-materials-panel .mat-row{grid-template-columns:minmax(0,1fr) 34px 58px 62px}
+}
+
+#craft-pull-game[hidden]{display:none}
+.craft-pull-msg{margin:8px 0 0;min-height:17px;font-size:11.5px;line-height:1.4;color:#ffb3b3}
+.craft-pull-msg.ok{color:#b9edc8}
 </style>
+<link rel="stylesheet" href="assets/compact.css">
 </head>
 <body>
 
@@ -1266,23 +1374,29 @@ main.wrap{padding-top:48px;padding-bottom:84px}
     <div class="wc-keep">
       <h2 class="wc-plaque" id="craft-h">Crafting Calculator</h2>
       <div class="craft-body">
-        <p class="section-note">
-          List the items you want to craft and what each one needs, or type an item name and press <b>Pull Materials</b> to
-          fill its recipe from the online database. Matching materials combine automatically; enter what you own to see
-          how many more you need.
+        <p class="section-note craft-intro">
+          Add items to craft, then pull a recipe or enter materials by hand. Enter owned counts to see what is still needed.
         </p>
 
-        <div class="craft-top">
-          <h3 class="craft-sub">Items to Craft</h3>
-          <button type="button" class="mini" id="craft-add-item">+ Add Item</button>
+        <div class="craft-layout">
+          <div class="craft-panel craft-items-panel">
+            <div class="craft-top">
+              <h3 class="craft-sub">Items to Craft</h3>
+              <button type="button" class="mini" id="craft-add-item">+ Add Item</button>
+            </div>
+            <div class="craft-items" id="craft-items"></div>
+          </div>
+
+          <aside class="craft-panel craft-materials-panel" aria-label="Combined materials">
+            <div class="craft-top">
+              <h3 class="craft-sub">Combined Materials</h3>
+              <button type="button" class="mini" id="craft-pull-game" title="Read the latest game save from the active WoW character" hidden>Pull from Game</button>
+            </div>
+            <p class="craft-hint craft-summary-note">Tick an item once crafted to subtract its materials from owned.</p>
+            <div class="wc-well craft-summary" id="craft-summary"></div>
+            <p class="craft-hint craft-pull-msg" id="craft-pull-msg" role="status" aria-live="polite"></p>
+          </aside>
         </div>
-        <div class="craft-items" id="craft-items"></div>
-
-        <h3 class="craft-sub">Combined Materials</h3>
-        <p class="section-note craft-summary-note">
-          Tick an item above once it is crafted. Its materials are subtracted from what you own, and the remaining needs update.
-        </p>
-        <div class="wc-well craft-summary" id="craft-summary"></div>
         <p class="talent-source">
           Recipes and reagent data from <a href="https://warcraftforever.com" target="_blank" rel="noopener">warcraftforever.com</a>.
         </p>
@@ -1784,20 +1898,29 @@ function initPlan(){
     }
   }
 
+  function setCraftPullMessage(text, ok){
+    const msg = $("#craft-pull-msg");
+    if (!msg) return;
+    msg.textContent = text || "";
+    msg.classList.toggle("ok", !!ok);
+  }
+
   async function pullFromGame(){
-    const btn = $("#game-pull");
+    const buttons = [$("#game-pull"), $("#craft-pull-game")].filter(Boolean);
     if (!invokeNative){
       const message = "Pull from Game is available in the desktop app.";
       setGameMessage(message, false);
+      setCraftPullMessage(message, false);
       toast(message);
       return;
     }
-    const label = btn ? btn.textContent : "";
-    if (btn){
+    const labels = buttons.map(btn => btn.textContent);
+    buttons.forEach(btn => {
       btn.disabled = true;
       btn.textContent = "Pulling...";
-    }
+    });
     setGameMessage("", false);
+    setCraftPullMessage("", false);
     try {
       const raw = await invokeNative("pull_game_snapshot", {
         name: chr.name || "",
@@ -1821,6 +1944,7 @@ function initPlan(){
         };
       }
       const skills = Array.isArray(snap.skills) ? snap.skills : [];
+      let profCount = 0;
       if (skills.length){
         const profSkill = { ...(chr.profSkill || {}) };
         const known = [...PROFESSIONS, ...SECONDARY_PROFS];
@@ -1829,9 +1953,42 @@ function initPlan(){
           const match = known.find(p => p.name.toLowerCase() === name);
           if (match && Number.isFinite(Number(skill.rank))){
             profSkill[match.id] = clampSkill(skill.rank);
+            profCount += 1;
           }
         });
         patch.profSkill = profSkill;
+      }
+      const pulledTabs = Array.isArray(snap.talentTabs) ? snap.talentTabs : [];
+      const rawTalents = snap.talents && typeof snap.talents === "object" && !Array.isArray(snap.talents) ? snap.talents : null;
+      if (pulledTabs.length || rawTalents){
+        const classTrees = classTalents()?.trees || [];
+        const nextTalents = {};
+        const addTree = (tree, entries) => {
+          if (!tree || !entries || typeof entries !== "object") return;
+          const alloc = {};
+          Object.entries(entries).forEach(([talentName, rankValue]) => {
+            const match = tree.talents.find(t => t.name.toLowerCase() === String(talentName).trim().toLowerCase());
+            const rank = Math.min(match?.max || 0, Math.max(0, Math.floor(Number(rankValue) || 0)));
+            if (match && rank > 0) alloc[match.name] = rank;
+          });
+          if (Object.keys(alloc).length) nextTalents[tree.name] = alloc;
+        };
+        if (pulledTabs.length){
+          pulledTabs.forEach((tab, idx) => {
+            const tabIndex = Number(tab?.index);
+            const tree = (Number.isFinite(tabIndex) ? classTrees[tabIndex - 1] : null) ||
+              classTrees.find(t => t.name.toLowerCase() === String(tab?.name || "").trim().toLowerCase()) ||
+              classTrees[idx];
+            addTree(tree, tab?.talents);
+          });
+        } else if (rawTalents){
+          Object.entries(rawTalents).forEach(([key, entries]) => {
+            const tree = classTrees.find(t => t.name.toLowerCase() === String(key).trim().toLowerCase()) ||
+              classTrees[Number(key) - 1];
+            addTree(tree, entries);
+          });
+        }
+        patch.talents = nextTalents;
       }
       const items = Array.isArray(snap.items) ? snap.items : [];
       const itemCounts = new Map();
@@ -1861,28 +2018,41 @@ function initPlan(){
         level: Number.isFinite(level) ? level : null,
         money: Number.isFinite(money) ? money : 0,
         items,
-        skills
+        skills,
+        talents: patch.talents || chr.talents || {},
+        talentTabs: pulledTabs
       };
       persist(patch);
       renderHeader();
+      renderTalents();
       renderProfessions();
       renderCrafting();
       const savedLabel = formatGameSaved(patch.game.savedAt);
       const coin = patch.currency
         ? `${patch.currency.gold}g ${patch.currency.silver}s ${patch.currency.copper}c`
         : "game data";
-      const message = `Pulled ${coin} and ${items.length} item stack${items.length === 1 ? "" : "s"} from game data saved ${savedLabel}. Run /reload or log out in WoW and pull again if this is not current.`;
+      const talentPoints = Object.values(patch.talents || {}).reduce((total, tree) =>
+        total + Object.values(tree || {}).reduce((sum, rank) => sum + (Number(rank) || 0), 0), 0);
+      const professionNote = profCount
+        ? `, ${profCount} profession level${profCount === 1 ? "" : "s"}`
+        : "";
+      const talentNote = patch.talents
+        ? `, ${talentPoints} talent point${talentPoints === 1 ? "" : "s"}`
+        : "";
+      const message = `Pulled ${coin}, ${items.length} item stack${items.length === 1 ? "" : "s"}${professionNote}${talentNote} from game data saved ${savedLabel}. Run /reload or log out in WoW and pull again if this is not current.`;
       setGameMessage(message, true);
+      setCraftPullMessage(message, true);
       toast("Pulled current character data from the game save.");
     } catch (err) {
       const message = err?.message || String(err);
       setGameMessage(message, false);
+      setCraftPullMessage(message, false);
       toast(message);
     } finally {
-      if (btn){
+      buttons.forEach((btn, index) => {
         btn.disabled = false;
-        btn.textContent = label;
-      }
+        btn.textContent = labels[index];
+      });
     }
   }
 
@@ -1996,6 +2166,11 @@ function initPlan(){
     if (refreshBtn) refreshBtn.addEventListener("click", refreshFromArmory);
     const gamePullBtn = $("#game-pull");
     if (gamePullBtn) gamePullBtn.addEventListener("click", pullFromGame);
+    const craftPullBtn = $("#craft-pull-game");
+    if (craftPullBtn){
+      craftPullBtn.hidden = !gamePullSupported;
+      if (gamePullSupported) craftPullBtn.addEventListener("click", pullFromGame);
+    }
     const gameSetupToggle = $("#game-setup-toggle");
     if (gameSetupToggle) gameSetupToggle.addEventListener("click", () => {
       gameSetupOpen = !gameSetupOpen;
@@ -2984,14 +3159,14 @@ function initPlan(){
       const mats = item.materials.length
         ? item.materials.map((m, idx) => `
             <div class="mat-edit-row" data-mat="${idx}">
-              <input type="text" class="craft-input" data-mat-name placeholder="Material name" value="${esc(m.name)}" aria-label="Material ${idx + 1} for ${esc(item.name || "item")}" maxlength="80" ${dis}>
+              <input type="text" class="craft-input" data-mat-name placeholder="Material" value="${esc(m.name)}" aria-label="Material ${idx + 1} for ${esc(item.name || "item")}" maxlength="80" ${dis}>
               <input type="number" class="num-input" data-mat-qty min="1" max="9999" step="1" inputmode="numeric" value="${m.qty}" aria-label="Quantity of material ${idx + 1}" ${dis}>
-              <button type="button" class="icon-btn" data-remove-mat aria-label="Remove material line ${idx + 1}" ${dis}>×</button>
+              <button type="button" class="icon-btn" data-remove-mat aria-label="Remove material line ${idx + 1}" ${dis}>&times;</button>
             </div>`).join("")
-        : '<p class="craft-hint">No materials yet. Add what one piece needs.</p>';
+        : '<p class="craft-hint">No materials yet.</p>';
 
       return `
-        <article class="craft-item wc-panel${item.done ? " done" : ""}" data-item="${id}">
+        <article class="craft-item${item.done ? " done" : ""}" data-item="${id}">
           <div class="craft-item-head">
             <button type="button" class="craft-tick" data-tick aria-pressed="${item.done}"
               aria-label="${item.done ? "Mark as not crafted" : "Mark as crafted"}: ${esc(item.name || "item")}"
@@ -3000,16 +3175,18 @@ function initPlan(){
               <label class="lbl" for="ci-name-${id}">Item</label>
               <input type="text" class="craft-input" id="ci-name-${id}" data-field="name" placeholder="e.g. Copper Bracers" value="${esc(item.name)}" maxlength="80" ${dis}>
             </div>
-            <div class="craft-fld">
+            <div class="craft-fld qty-fld">
               <label class="lbl" for="ci-qty-${id}">Qty</label>
               <input type="number" class="num-input" id="ci-qty-${id}" data-field="qty" min="1" max="9999" step="1" inputmode="numeric" value="${item.qty}" ${dis}>
             </div>
-            <button type="button" class="mini danger" data-remove-item>Remove</button>
-          </div>
-          <div class="mat-edit-list">${mats}</div>
-          <div class="craft-actions">
-            <button type="button" class="mini" data-pull-materials ${dis || pulling ? "disabled" : ""}>${pulling ? "Pulling..." : "Pull Materials"}</button>
-            <button type="button" class="mini craft-add-mat" data-add-mat ${dis}>+ Add material</button>
+            <div class="craft-materials-cell">
+              <div class="mat-edit-list">${mats}</div>
+            </div>
+            <div class="craft-item-actions">
+              <button type="button" class="mini" data-pull-materials ${dis || pulling ? "disabled" : ""}>${pulling ? "Pulling..." : "Pull"}</button>
+              <button type="button" class="mini craft-add-mat" data-add-mat ${dis} title="Add material" aria-label="Add material line for ${esc(item.name || "item")}">+ Mat</button>
+              <button type="button" class="mini danger" data-remove-item>Remove</button>
+            </div>
           </div>
           ${craftPickHtml(item)}
         </article>`;

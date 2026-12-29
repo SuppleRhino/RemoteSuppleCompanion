@@ -1,0 +1,120 @@
+/* ============================================================
+   COMPACT CLASSIC WOW LAYOUT
+   Keeps the original warcraftcn frames, plaques, buttons and
+   LifeCraft lettering, with tighter spacing and denser rows.
+   ============================================================ */
+
+:root{--topnav-h:52px}
+body{font-size:15px;line-height:1.5}
+.topnav-inner{padding:0 22px}
+.topnav-brand{font-size:18px}
+.topnav-link{height:34px;padding:0 10px;font-size:9.5px;letter-spacing:.12em}
+.sync-pill{height:26px;padding:0 8px}
+
+.wrap{max-width:1180px;padding:0 20px}
+main.wrap{padding-top:20px;padding-bottom:40px}
+section + section{margin-top:20px}
+.sec-head{margin-bottom:12px}
+.sec-head p{font-size:12.5px}
+
+/* Frames stay, with thinner slices and tighter content padding. */
+.wc-keep{
+  border-width:16px;border-image-slice:26 fill;border-image-width:16px;
+}
+.wc-keep > .wc-plaque{top:-16px}
+.wc-panel{
+  border-width:10px;border-image-slice:32 fill;border-image-width:10px;
+}
+.wc-well{
+  border-width:9px;border-image-slice:24 fill;border-image-width:9px;
+}
+.wc-plaque{
+  border-width:9px;border-image-width:9px 30px;padding:0 14px;font-size:16px;
+}
+.wc-key{min-height:38px;border-width:9px;border-image-width:9px;font-size:13px}
+.wc-button.small{min-height:38px;padding:0 16px;font-size:13px}
+.wc-button{min-height:44px;padding:0 24px;font-size:14px}
+.mini{min-height:36px;padding:0 10px;font-size:11.5px}
+.wc-divider{height:16px;margin:10px 0}
+
+/* Home and focus pages */
+.hero{padding-bottom:14px}
+.hero .wrap{padding:0 20px}
+.hero-body{padding:22px 24px 18px;gap:20px}
+.hero .logo{width:132px}
+.hero-copy h1{font-size:31px}
+.hero-copy .lede{margin-top:8px;font-size:14px;line-height:1.5;max-width:68ch}
+.hero-foot{margin-top:12px;gap:12px}
+.meta{gap:20px}
+.stat b{font-size:16px}
+.stat span{font-size:8.5px;margin-top:2px}
+
+.tracked-body{padding:20px 22px 18px}
+.roster-bar{margin-bottom:12px;gap:10px}
+.rule-note{margin:0;padding:8px 10px;font-size:12px;line-height:1.4}
+.rule-note::before{width:13px;height:13px;margin-top:2px}
+.roster-actions .mini{min-height:36px}
+.tracked-groups{display:block}
+.tracked-groups.single .faction-group{max-width:none}
+.tracked-list{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tracked-list[data-cols]{grid-template-columns:repeat(var(--cols),minmax(0,1fr))}
+.char-tile{padding:8px 10px;gap:9px}
+.tile-portrait{width:32px;height:32px}
+.tile-name{font-size:15px}
+.tile-meta{font-size:7.5px}
+.tile-tp{display:none}
+.tile-badge{font-size:7.5px;padding:1px 4px}
+.group-head{margin-bottom:8px;padding-bottom:6px;gap:9px}
+.group-head .crest{width:22px;height:27px}
+.group-head h3{font-size:20px}
+.group-count{font-size:8.5px}
+.faction-group + .faction-group{margin-top:14px}
+
+.page-grid{gap:10px}
+.page-card{padding:12px 14px;gap:12px}
+.page-art{padding-top:1px}
+.page-art img{width:34px;height:34px}
+.page-copy{gap:4px}
+.page-copy h3{font-size:19px}
+.page-copy p{font-size:12.5px;line-height:1.45}
+.page-copy .wc-button{margin-top:2px}
+
+.import-box{padding:12px 14px 10px;margin-bottom:12px;gap:8px}
+.import-title{font-size:17px}
+.import-head p{font-size:12px}
+.import-form{gap:8px}
+.imp-input,
+.imp-select{min-height:38px!important;font-size:13px!important}
+
+/* Character, planner and races pages */
+.top{padding-bottom:12px}
+.top .wrap{padding:0 20px}
+.plan-section{margin-top:20px}
+.plan-head{gap:14px}
+.plan-status{padding:12px 14px}
+.talent-body,
+.prof-body,
+.craft-body,
+.check-body,
+.notes-body{padding:16px 18px!important}
+.bottom-grid{gap:12px;margin-top:18px}
+.talent-bar{gap:8px;margin-bottom:10px}
+.talent-note{margin:0 0 10px;font-size:12px;line-height:1.4}
+.talent-trees{gap:10px}
+.tree-head{padding-bottom:6px;margin-bottom:6px}
+.tree-name{font-size:18px}
+.tree-grid{padding:10px;gap:4px}
+.detail-title .detail-name{font-size:17px}
+.prof-grid{gap:10px}
+.prof-card{padding:12px 14px}
+.prof-head{margin-bottom:8px}
+.prof-name .prof-title{font-size:16px}
+
+.settings-note{font-size:13px}
+
+/* Keep mobile navigation targets at 44px. */
+@media (max-width:760px){
+  .topnav-brand{height:44px}
+  .topnav-link{height:44px;padding:0 8px;font-size:9px;letter-spacing:.08em}
+  .sync-pill{height:44px;padding:0 8px}
+}
