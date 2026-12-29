@@ -120,6 +120,16 @@ On a Windows client running on the same PC as the game, **Pull from Game** on th
 
 A pull reads the last save written by WoW. If the values are not current, run `/reload` or log out in game and pull again.
 
+The addon saves the character's full first and last name so it matches armory imports and planner records. Pull from Game also accepts older snapshots that contain only the first name. It writes an account-wide SavedVariables file at `WTF\Account\<account>\SavedVariables\SuppleCompanionBridge.lua`; per-character folders such as `WTF\Account\<account>\<realm>\First-Last\SavedVariables` are not used by this addon. Restart WoW Forever after installing or updating the addon, enable it at character select, log in, then run `/reload` or log out before pulling.
+
+To compare the app's expected characters with the addon files on a Windows PC, run:
+
+```powershell
+node scripts\diagnose-game-data.mjs --app-data "C:\path\to\app-data"
+```
+
+The script lists the installed addon version, WoW character folders, expected SavedVariables file, every addon snapshot found and the name matches. Pass `--wow` to point at a custom WoW folder or `--json` for machine-readable output.
+
 ## Storage
 
 On Windows the local cache lives in `app-data/companion-data-cache.json` next to the executable. On Android it lives in the app's private data folder. It holds the cached document, the last synced base document, the last host revision, a pending flag and the last sync status. The host URL and token are kept in `remote-config.json` in the same local folder. Nothing is written to `%APPDATA%` on Windows. The portable `app-data` override is turned off on Android because mobile apps have no writable folder next to the executable.

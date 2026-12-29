@@ -583,14 +583,33 @@ fn matching_snapshot<'a>(characters: &'a Value, name: &str, realm: Option<&str>)
     let wanted_realm = realm
         .map(|value| value.trim().to_lowercase())
         .filter(|value| !value.is_empty());
+    let first_word = |value: &str| {
+        value
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .to_string()
+    };
+    let wanted_first = first_word(&wanted_name);
     let mut best: Option<(&'a Value, u8, f64)> = None;
     let mut consider = |snap: &'a Value| {
         let Some(snap_name) = snap.get("name").and_then(Value::as_str) else {
             return;
         };
-        if snap_name.trim().to_lowercase() != wanted_name {
+        let snap_name = snap_name.trim().to_lowercase();
+        if snap_name.is_empty() {
             return;
         }
+        // Older addon builds saved only the first name. Prefer an exact full-name
+        // snapshot, but still accept a matching first name (including a full-name
+        // snapshot for an older single-name character record).
+        let name_rank = if snap_name == wanted_name {
+            2
+        } else if first_word(&snap_name) == wanted_first {
+            1
+        } else {
+            return;
+        };
         let realm_rank = match wanted_realm.as_deref() {
             Some(wanted) => {
                 let got = snap
@@ -613,14 +632,15 @@ fn matching_snapshot<'a>(characters: &'a Value, name: &str, realm: Option<&str>)
             .and_then(Value::as_f64)
             .or_else(|| snap.get("savedAt").and_then(Value::as_i64).map(|v| v as f64))
             .unwrap_or(0.0);
+        let score = name_rank * 3 + realm_rank;
         let replace = match best {
             None => true,
-            Some((_, best_rank, best_ts)) => {
-                realm_rank > best_rank || (realm_rank == best_rank && ts >= best_ts)
+            Some((_, best_score, best_ts)) => {
+                score > best_score || (score == best_score && ts >= best_ts)
             }
         };
         if replace {
-            best = Some((snap, realm_rank, ts));
+            best = Some((snap, score, ts));
         }
     };
     if let Some(list) = characters.as_array() {
@@ -789,6 +809,42 @@ SuppleCompanionBridgeDB = {
         });
         let snap = matching_snapshot(&characters, "supple", Some("Normal")).unwrap();
         assert_eq!(snap["realm"], "Rhino");
+    }
+
+    #[test]
+    fn matches_first_name_only_snapshot_to_full_character_name() {
+        let characters = json!({
+            "Rhino - Supple": { "name": "Supple", "realm": "Rhino", "savedAt": 10 }
+        });
+        let snap = matching_snapshot(&characters, "Supple Rhino", Some("Normal")).unwrap();
+        assert_eq!(snap["name"], "Supple");
+    }
+
+    #[test]
+    fn matches_full_name_snapshot_to_first_name_only_character() {
+        let characters = json!({
+            "Rhino - Supple Rhino": { "name": "Supple Rhino", "realm": "Rhino", "savedAt": 10 }
+        });
+        let snap = matching_snapshot(&characters, "Supple", Some("Rhino")).unwrap();
+        assert_eq!(snap["name"], "Supple Rhino");
+    }
+
+    #[test]
+    fn exact_full_name_beats_newer_first_name_only_snapshot() {
+        let characters = json!({
+            "normal-short": { "name": "Supple", "realm": "Normal", "savedAt": 99 },
+            "other-full": { "name": "Supple Rhino", "realm": "Other", "savedAt": 10 }
+        });
+        let snap = matching_snapshot(&characters, "Supple Rhino", Some("Normal")).unwrap();
+        assert_eq!(snap["name"], "Supple Rhino");
+    }
+
+    #[test]
+    fn different_first_name_does_not_match() {
+        let characters = json!({
+            "Rhino - Rhino": { "name": "Rhino", "realm": "Rhino", "savedAt": 10 }
+        });
+        assert!(matching_snapshot(&characters, "Supple Rhino", Some("Rhino")).is_none());
     }
 
     #[test]

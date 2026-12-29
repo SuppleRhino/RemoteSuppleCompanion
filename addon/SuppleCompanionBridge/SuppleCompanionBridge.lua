@@ -1,5 +1,5 @@
 local ADDON_NAME = "SuppleCompanionBridge"
-local DB_VERSION = 1
+local DB_VERSION = 2
 local pending = false
 local frame = CreateFrame("Frame")
 
@@ -183,9 +183,40 @@ local function ensure_db()
   return SuppleCompanionBridgeDB
 end
 
+-- WoW Forever characters have a first name and surname. UnitName() can return
+-- only the first name, so read the full identity the same way AceDB does.
+local function player_identity()
+  local first, surname, full
+  if type(UnitNameUnmodified) == "function" then
+    local ok, n, s = pcall(UnitNameUnmodified, "player")
+    if ok and type(n) == "string" and n ~= "" then first, surname = n, s end
+  end
+  if not first and type(UnitFullName) == "function" then
+    local ok, n, s = pcall(UnitFullName, "player")
+    if ok and type(n) == "string" and n ~= "" then
+      if type(s) == "string" and s ~= "" then first, surname = n, s else full = n end
+    end
+  end
+  if not first and not full and type(UnitName) == "function" then
+    local ok, n = pcall(UnitName, "player")
+    if ok and type(n) == "string" and n ~= "" then full = n end
+  end
+  local name = full
+  if not name then
+    name = tostring(first or "")
+    surname = type(surname) == "string" and surname:match("^%s*(.-)%s*$") or ""
+    if surname ~= "" and name:sub(-#surname - 1) ~= " " .. surname then
+      name = name .. " " .. surname
+    end
+  end
+  name = name:match("^%s*(.-)%s*$") or ""
+  if name == "" then return nil end
+  return name, name:match("^(%S+)") or name
+end
+
 local function update_snapshot()
   local db = ensure_db()
-  local name = UnitName("player")
+  local name, first_name = player_identity()
   if not name then return end
   local realm = (GetRealmName and GetRealmName()) or (GetNormalizedRealmName and GetNormalizedRealmName()) or "Unknown"
   local localized_class, class_token = UnitClass("player")
@@ -198,6 +229,7 @@ local function update_snapshot()
   local talents, talent_tabs = collect_talents()
   local snapshot = {
     name = name,
+    firstName = first_name,
     realm = realm,
     level = tonumber(UnitLevel("player")) or 0,
     class = localized_class or "",

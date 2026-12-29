@@ -72,7 +72,7 @@ html[data-theme="modern"] .wrap{max-width:1280px;padding:0 32px}
 html[data-theme="modern"] .hero .wrap,
 html[data-theme="modern"] .top .wrap{padding:0 32px}
 html[data-theme="modern"] main.wrap{padding-top:22px;padding-bottom:56px}
-html[data-theme="modern"] section + section{margin-top:36px}
+html[data-theme="modern"] main > section + section{margin-top:36px}
 
 /* ---------- top navigation ---------- */
 html[data-theme="modern"] .topnav{

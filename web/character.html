@@ -394,9 +394,12 @@ main.wrap{padding-top:48px;padding-bottom:84px}
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr));
   gap:16px;
-  align-items:start;
+  align-items:stretch;
 }
-.tree{padding:16px 12px 14px}
+/* Tree cards are <section> siblings; never inherit page section spacing. */
+.talent-trees > .tree + .tree{margin-top:0}
+.tree{padding:16px 12px 14px;display:flex;flex-direction:column;min-width:0}
+.tree-grid{flex:1 1 auto}
 .tree-head{
   display:flex;
   align-items:baseline;
@@ -646,7 +649,7 @@ main.wrap{padding-top:48px;padding-bottom:84px}
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
   gap:14px;
-  align-items:start;
+  align-items:stretch;
 }
 .prof-grid > :last-child:nth-child(odd){grid-column:1/-1}
 .prof-card{padding:16px 18px 16px}
@@ -773,6 +776,8 @@ main.wrap{padding-top:48px;padding-bottom:84px}
   margin-top:58px;
 }
 .bottom-grid > section{display:flex;min-width:0}
+/* Checklist and Notes are <section> siblings inside one row; keep their tops level. */
+.bottom-grid > section + section{margin-top:0}
 .bottom-grid .wc-keep{margin-top:0;width:100%;display:flex;flex-direction:column}
 .check-body,.notes-body{padding:26px 26px 24px;display:flex;flex-direction:column;flex:1 1 auto;min-width:0}
 .notes-area{flex:1 1 auto}
