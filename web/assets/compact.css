@@ -58,6 +58,13 @@ main > section + section{margin-top:20px}
 .tracked-groups.single .faction-group{max-width:none}
 .tracked-list{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .tracked-list[data-cols]{grid-template-columns:repeat(var(--cols),minmax(0,1fr))}
+/* Home groups each faction into its own full-width block, four tiles across. */
+.page-home .tracked-groups .tracked-list,
+.page-home .tracked-groups .tracked-list[data-cols]{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:900px) and (min-width:701px){
+  .page-home .tracked-groups .tracked-list,
+  .page-home .tracked-groups .tracked-list[data-cols]{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 .char-tile{padding:8px 10px;gap:9px}
 .tile-portrait{width:32px;height:32px}
 .tile-name{font-size:15px}

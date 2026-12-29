@@ -326,6 +326,12 @@ function parseSnapshots(file) {
   const entries = Array.isArray(characters) ? characters.map((value, index) => [String(index + 1), value]) : Object.entries(characters);
   for (const [key, snap] of entries) {
     if (!snap || typeof snap !== "object") continue;
+    const skillSummary = Array.isArray(snap.skills)
+      ? snap.skills.filter(item => item && item.name).map(item => `${item.name} ${item.rank ?? "?"}${item.maxRank ? `/${item.maxRank}` : ""}`)
+      : [];
+    const talentNodeSummary = Array.isArray(snap.talentNodes)
+      ? snap.talentNodes.filter(item => item && item.name).map(item => `${item.name} ${item.rank ?? "?"}${item.maxRank ? `/${item.maxRank}` : ""}`)
+      : [];
     rows.push({
       key,
       name: String(snap.name || ""),
@@ -334,8 +340,11 @@ function parseSnapshots(file) {
       level: Number(snap.level) || 0,
       savedAt: Number(snap.savedAt) || 0,
       itemStacks: Array.isArray(snap.items) ? snap.items.length : 0,
-      skills: Array.isArray(snap.skills) ? snap.skills.length : 0,
-      talentTabs: Array.isArray(snap.talentTabs) ? snap.talentTabs.length : 0
+      skills: skillSummary.length,
+      skillSummary,
+      talentTabs: Array.isArray(snap.talentTabs) ? snap.talentTabs.length : 0,
+      talentNodes: talentNodeSummary.length,
+      talentNodeSummary
     });
   }
   return { file, version: db.version ?? null, lastError: db.lastError || "", snapshots: rows };
@@ -569,7 +578,9 @@ if (wowRoot) {
       line(`  ${entry.error ? "ERROR" : "OK"}  ${entry.file}${entry.error ? "  ->  " + entry.error : `  (${entry.snapshots} snapshot(s))`}`);
     }
     for (const snap of report.snapshots) {
-      line(`  - key="${snap.key}" name="${snap.name}"${snap.firstName ? ` firstName="${snap.firstName}"` : ""} realm="${snap.realm}" level=${snap.level} savedAt=${snap.savedAt ? fmtTime(snap.savedAt * 1000) : "unknown"} (${snap.itemStacks} item stacks, ${snap.skills} skills, ${snap.talentTabs} talent tabs)`);
+      line(`  - key="${snap.key}" name="${snap.name}"${snap.firstName ? ` firstName="${snap.firstName}"` : ""} realm="${snap.realm}" level=${snap.level} savedAt=${snap.savedAt ? fmtTime(snap.savedAt * 1000) : "unknown"} (${snap.itemStacks} item stacks, ${snap.skills} skills, ${snap.talentTabs} talent tabs, ${snap.talentNodes} trait talents)`);
+      if (snap.skillSummary.length) line(`      skills: ${snap.skillSummary.join(", ")}`);
+      if (snap.talentNodeSummary.length) line(`      talents: ${snap.talentNodeSummary.join(", ")}`);
     }
   }
   if (report.matching.length) {

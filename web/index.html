@@ -133,7 +133,7 @@ function toast(message){
 
 function renderTracked(){
   const host = $("#tracked");
-  if (host) Roster.renderFlat(host, readCharacters());
+  if (host) Roster.renderGroups(host, readCharacters());
 }
 
 async function refreshRoster(){

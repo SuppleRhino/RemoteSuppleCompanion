@@ -133,6 +133,8 @@ async function main() {
     assert.equal(await pill.isHidden(), true);
     assert.equal(await page.locator('.topnav-link[href="settings.html"]').count(), 1);
     assert.equal(await page.locator("#home-refresh").isVisible(), true);
+    assert.equal(await page.locator(".page-home .faction-group").count(), 1);
+    assert.equal((await page.locator(".page-home .group-head h3").innerText()).trim(), "Alliance");
     console.log("ok - home boots with tracked tile, header action, settings link and hidden local sync pill");
 
     // Tracked Characters focus page shows the same tile and drills into the character.
@@ -292,6 +294,156 @@ async function main() {
     assert.equal(await page.locator("#plan-head h1").isVisible(), true);
     await page.evaluate(() => { localStorage.removeItem("supple.theme"); localStorage.removeItem("supple.mode"); });
     console.log("ok - Modern mobile pages fit and mode switches meet 44px touch targets");
+
+    // Pull from Game against a mocked Forever traits snapshot works for every class,
+    // mapping flat trait talent names into that class's own trees plus profession skills.
+    const talentContext = await browser.newContext({ viewport: { width: 1200, height: 860 } });
+    await talentContext.addInitScript(() => {
+      window.__TEST_ROLE__ = null;
+      window.__TAURI__ = { core: { invoke: async (cmd, args) => {
+        if (cmd === "load_store") {
+          const raw = localStorage.getItem("wowforever.store.v1");
+          const w = raw ? JSON.parse(raw) : { document: { schema: 1, characters: [], tombstones: [] } };
+          return JSON.stringify({ exists: true, revision: w.revision || 1, updatedAt: w.updatedAt || new Date().toISOString(), pending: false, remote: false, sync: { configured: false, ok: false, conflicts: [] }, document: w.document });
+        }
+        if (cmd === "save_store") {
+          const doc = JSON.parse(args.document);
+          const raw = localStorage.getItem("wowforever.store.v1");
+          const w = raw ? JSON.parse(raw) : {};
+          const next = { ...w, exists: true, revision: (Number(w.revision) || 1) + 1, updatedAt: new Date().toISOString(), pending: false, remote: false, sync: { configured: false, ok: false, conflicts: [] }, document: doc };
+          localStorage.setItem("wowforever.store.v1", JSON.stringify(next));
+          return JSON.stringify(next);
+        }
+        if (cmd === "game_setup_info") {
+          return JSON.stringify({ path: "C:\\Test\\WoW", effectivePath: "C:\\Test\\WoW\\_forever_", detected: false, addonInstalled: true, savedVariablesFound: true });
+        }
+        if (cmd === "pull_game_snapshot") {
+          const role = window.__TEST_ROLE__;
+          if (!role) throw new Error("No test role set");
+          const talentNodes = [];
+          TALENT_DATA.classes[role.cls].trees.forEach((tree, ti) => {
+            tree.talents.slice(0, 2).forEach((tal, i) => {
+              talentNodes.push({ name: tal.name, rank: Math.min(tal.max, ti === 0 ? 2 : 1), maxRank: tal.max, spellId: 90000 + ti * 10 + i, nodeId: 100 + ti * 10 + i });
+            });
+          });
+          return JSON.stringify({
+            file: "C:\\Test\\WoW\\_forever_\\WTF\\Account\\TEST\\SavedVariables\\SuppleCompanionBridge.lua",
+            snapshot: { name: role.name, realm: "Normal", level: 20, money: 123456, savedAt: 1798520000, items: [{ id: 2840, name: "Copper Bar", count: 7 }], skills: role.skills, talentNodes }
+          });
+        }
+        return null;
+      } } };
+    });
+    const talentPage = await talentContext.newPage();
+    const talentErrors = [];
+    talentPage.on("pageerror", err => talentErrors.push(err.message));
+    const classCases = [
+      ["warrior", "human", "alliance"], ["paladin", "human", "alliance"], ["hunter", "dwarf", "alliance"],
+      ["rogue", "human", "alliance"], ["priest", "human", "alliance"], ["shaman", "orc", "horde"],
+      ["mage", "human", "alliance"], ["warlock", "human", "alliance"], ["druid", "night-elf", "alliance"]
+    ];
+    for (const [cls, race, faction] of classCases) {
+      const id = `chr_${cls}`;
+      const chr = {
+        id, name: `${cls[0].toUpperCase()}${cls.slice(1)} Tester`, faction, race, cls, role: "dps",
+        professions: ["mining", "blacksmithing"], status: "created", level: 20, gender: "male",
+        talents: {}, talentPlan: [], profSkill: {}, checklist: [], notes: "",
+        crafting: { items: [{ id: "cf1", name: "Copper Bracers", qty: 1, done: false, consumed: null, materials: [{ name: "Copper Bar", qty: 2 }] }], owned: {} },
+        updatedAt: new Date().toISOString()
+      };
+      const wrapper = { exists: true, revision: 1, updatedAt: new Date().toISOString(), pending: false, remote: false, document: { schema: 1, characters: [chr], tombstones: [] } };
+      await talentPage.goto(`${base}/index.html`, { waitUntil: "domcontentloaded" });
+      await talentPage.evaluate(w => localStorage.setItem("wowforever.store.v1", JSON.stringify(w)), wrapper);
+      await talentPage.goto(`${base}/character.html?id=${id}`, { waitUntil: "networkidle" });
+      await talentPage.waitForFunction(() => document.querySelector("#plan-head h1")?.textContent.trim().endsWith("Tester"));
+      const expected = await talentPage.evaluate(classId => {
+        const trees = TALENT_DATA.classes[classId].trees.map((tree, ti) => ({
+          tree: tree.name,
+          talents: tree.talents.slice(0, 2).map(tal => [tal.name, Math.min(tal.max, ti === 0 ? 2 : 1)])
+        }));
+        window.__TEST_ROLE__ = {
+          cls: classId,
+          name: document.querySelector("#plan-head h1").textContent.trim(),
+          skills: [{ name: "Mining", rank: 75, maxRank: 150 }, { name: "Blacksmithing", rank: 42, maxRank: 75 }, { name: "Cooking", rank: 30, maxRank: 75 }, { name: "Defense", rank: 150, maxRank: 300 }]
+        };
+        return trees;
+      }, cls);
+      await talentPage.locator("#game-pull").click();
+      await talentPage.waitForFunction(charId => {
+        const w = JSON.parse(localStorage.getItem("wowforever.store.v1") || "{}");
+        const c = w.document?.characters?.find(x => x.id === charId);
+        return Boolean(c && c.game && c.game.pulledAt);
+      }, id, { timeout: 15000 });
+      const pulled = await talentPage.evaluate(charId => {
+        const w = JSON.parse(localStorage.getItem("wowforever.store.v1") || "{}");
+        const c = w.document.characters.find(x => x.id === charId);
+        return { talents: c.talents, profSkill: c.profSkill, message: document.querySelector("#armory-msg")?.textContent || "", nodes: c.game.talentNodes?.length || 0 };
+      }, id);
+      const expectedTalents = {};
+      for (const tree of expected) {
+        expectedTalents[tree.tree] = Object.fromEntries(tree.talents);
+      }
+      assert.deepEqual(pulled.talents, expectedTalents, `${cls} trees`);
+      assert.deepEqual(pulled.profSkill, { mining: 75, blacksmithing: 42, cooking: 30 }, `${cls} professions`);
+      assert.equal(pulled.nodes, 6, `${cls} trait nodes`);
+      assert.match(pulled.message, /3 profession levels, 6 talents/);
+      assert.doesNotMatch(pulled.message, /none matched|not recognised/);
+    }
+    assert.deepEqual(talentErrors, []);
+    await talentContext.close();
+    console.log("ok - Pull from Game maps traits and professions for all 9 classes");
+
+    // Home roster: grouped Alliance/Horde, sorted by level, Modern panels aligned.
+    const homeContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const homeNow = new Date().toISOString();
+    const mkHomeChar = (id, name, faction, race, cls, role, status, level) => ({
+      id, name, faction, race, cls, role, professions: ["mining", "blacksmithing"], status, level, gender: "male",
+      talents: {}, talentPlan: [], profSkill: {}, checklist: [], notes: "", crafting: { items: [], owned: {} }, updatedAt: homeNow
+    });
+    const homeChars = [
+      mkHomeChar("h1", "Elowen", "alliance", "night-elf", "druid", "healer", "created", 32),
+      mkHomeChar("h2", "Supple", "alliance", "human", "warrior", "tank", "created", 24),
+      mkHomeChar("h3", "Alaric", "alliance", "dwarf", "paladin", "tank", "created", 18),
+      mkHomeChar("h4", "Bree", "alliance", "gnome", "mage", "dps", "planned", 1),
+      mkHomeChar("h5", "Zugzug", "horde", "orc", "shaman", "dps", "created", 42),
+      mkHomeChar("h6", "Shootie", "horde", "troll", "hunter", "dps", "created", 32),
+      mkHomeChar("h7", "Morn", "horde", "undead", "priest", "healer", "created", 28),
+      mkHomeChar("h8", "Bearness", "horde", "tauren", "druid", "healer", "planned", 1)
+    ];
+    const homeWrapper = { exists: true, revision: 1, updatedAt: homeNow, pending: false, remote: false, document: { schema: 1, characters: homeChars, tombstones: [] } };
+    await homeContext.addInitScript(({ wrapper }) => {
+      try { localStorage.setItem("wowforever.store.v1", JSON.stringify(wrapper)); } catch {}
+    }, { wrapper: homeWrapper });
+    const homePage = await homeContext.newPage();
+    await homePage.goto(`${base}/index.html`);
+    await homePage.waitForSelector("a.char-tile");
+    const homeClassic = await homePage.evaluate(() => {
+      const groups = [...document.querySelectorAll(".page-home .faction-group")];
+      return {
+        factions: groups.map(g => g.dataset.faction),
+        names: Object.fromEntries(groups.map(g => [g.dataset.faction, [...g.querySelectorAll(".tile-name")].map(t => t.textContent.trim())])),
+        flat: Boolean(document.querySelector(".page-home .tracked-groups.flat"))
+      };
+    });
+    assert.deepEqual(homeClassic.factions, ["alliance", "horde"]);
+    assert.deepEqual(homeClassic.names.alliance, ["Elowen", "Supple", "Alaric", "Bree"]);
+    assert.deepEqual(homeClassic.names.horde, ["Zugzug", "Shootie", "Morn", "Bearness"]);
+    assert.equal(homeClassic.flat, false);
+    await homePage.locator('.theme-switch [data-set-theme="modern"]').click();
+    await homePage.waitForFunction(() => document.documentElement.dataset.theme === "modern");
+    await homePage.waitForTimeout(300);
+    const homeModern = await homePage.evaluate(() => {
+      const box = el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; };
+      const sections = [...document.querySelectorAll(".page-home main > section")];
+      const plaque = document.querySelector(".page-home main > section:first-child .wc-plaque");
+      const rightHead = document.querySelector(".page-home .sec-head h2");
+      return { left: box(sections[0]), right: box(sections[1]), plaque: box(plaque), rightHead: box(rightHead) };
+    });
+    assert.ok(Math.abs(homeModern.left.top - homeModern.right.top) <= 1.5, JSON.stringify(homeModern));
+    assert.ok(Math.abs(homeModern.left.bottom - homeModern.right.bottom) <= 1.5, JSON.stringify(homeModern));
+    assert.ok(Math.abs(homeModern.plaque.top - homeModern.rightHead.top) <= 1.5, JSON.stringify(homeModern));
+    await homeContext.close();
+    console.log("ok - Home groups by faction, sorts by level and aligns both Modern panels");
 
     check("no browser errors", () => assert.deepEqual(errors, []));
     console.log("smoke tests passed");

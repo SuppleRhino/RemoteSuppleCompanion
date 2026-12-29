@@ -1,5 +1,17 @@
 local ADDON_NAME = "SuppleCompanionBridge"
-local DB_VERSION = 2
+local DB_VERSION = 3
+
+local PROFESSION_NAMES = {
+  [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking",
+  [171] = "Alchemy", [182] = "Herbalism", [185] = "Cooking",
+  [186] = "Mining", [197] = "Tailoring", [202] = "Engineering",
+  [333] = "Enchanting", [356] = "Fishing", [393] = "Skinning",
+}
+
+local function clean_text(value)
+  if type(value) ~= "string" then return "" end
+  return value:match("^%s*(.-)%s*$") or ""
+end
 local pending = false
 local frame = CreateFrame("Frame")
 
@@ -113,17 +125,140 @@ local function collect_equipped()
 end
 
 local function collect_skills()
-  local skills = {}
-  if not GetNumSkillLines or not GetSkillLineInfo then return skills end
-  local ok, count = pcall(GetNumSkillLines)
-  if not ok or type(count) ~= "number" then return skills end
-  for i = 1, count do
-    local row_ok, name, header, _, rank, max_rank = pcall(GetSkillLineInfo, i)
-    if row_ok and type(name) == "string" and not header and type(rank) == "number" and rank > 0 then
-      skills[#skills + 1] = { name = name, rank = rank, maxRank = tonumber(max_rank) or 0 }
+  local by_name = {}
+  local function add(name, rank, max_rank, skill_line)
+    name = clean_text(name)
+    rank = tonumber(rank) or 0
+    max_rank = tonumber(max_rank) or 0
+    if name == "" or rank <= 0 then return end
+    local canonical = PROFESSION_NAMES[tonumber(skill_line)]
+    if canonical then name = canonical end
+    local key = name:lower()
+    local existing = by_name[key]
+    if not existing then
+      by_name[key] = { name = name, rank = math.floor(rank), maxRank = math.floor(math.max(0, max_rank)), skillLine = tonumber(skill_line) or 0 }
+    else
+      existing.rank = math.max(existing.rank, math.floor(rank))
+      existing.maxRank = math.max(existing.maxRank, math.floor(math.max(0, max_rank)))
+      if existing.skillLine == 0 and tonumber(skill_line) then existing.skillLine = tonumber(skill_line) end
     end
   end
+
+  if type(ExpandSkillHeader) == "function" then pcall(ExpandSkillHeader, 0) end
+  if type(GetNumSkillLines) == "function" and type(GetSkillLineInfo) == "function" then
+    local ok, count = pcall(GetNumSkillLines)
+    if ok and type(count) == "number" then
+      for i = 1, count do
+        local row_ok, name, header, _, rank, _, _, max_rank = pcall(GetSkillLineInfo, i)
+        if row_ok and not header then add(name, rank, max_rank) end
+      end
+    end
+  end
+
+  -- Forever does not always fill the skill-line list for professions.
+  -- GetProfessions/GetProfessionInfo still carries the real rank for each profession.
+  if type(GetProfessions) == "function" and type(GetProfessionInfo) == "function" then
+    local ok_p, a, b, c, d, e, f = pcall(GetProfessions)
+    if ok_p then
+      local function add_index(index)
+        if not index then return end
+        local ok_i, name, _, rank, max_rank, _, _, skill_line = pcall(GetProfessionInfo, index)
+        if ok_i then add(name, rank, max_rank, skill_line) end
+      end
+      if type(a) == "table" then
+        for _, index in pairs(a) do add_index(index) end
+      else
+        -- Iterate all six slots; ipairs would stop at the first nil (for example no Archaeology).
+        local indexes = { a, b, c, d, e, f }
+        for slot = 1, 6 do add_index(indexes[slot]) end
+      end
+    end
+  end
+
+  if type(GetTradeSkillLine) == "function" then
+    local ok, name, rank, max_rank = pcall(GetTradeSkillLine)
+    if ok then add(name, rank, max_rank) end
+  end
+
+  local skills = {}
+  for _, item in pairs(by_name) do skills[#skills + 1] = item end
+  table.sort(skills, function(left, right) return left.name < right.name end)
   return skills
+end
+
+local function spell_name(spell_id)
+  if not spell_id then return nil end
+  if C_Spell and type(C_Spell.GetSpellInfo) == "function" then
+    local ok, info = pcall(C_Spell.GetSpellInfo, spell_id)
+    if ok then
+      if type(info) == "table" and type(info.name) == "string" and info.name ~= "" then return info.name end
+      if type(info) == "string" and info ~= "" then return info end
+    end
+  end
+  if type(GetSpellInfo) == "function" then
+    local ok, name = pcall(GetSpellInfo, spell_id)
+    if ok and type(name) == "string" and name ~= "" then return name end
+  end
+  return nil
+end
+
+-- Classic talent calls are nil on Forever. Class talents live in the 12.x traits API:
+-- node ranks plus the active entry's spell definition give the talent name and rank.
+local function collect_trait_talents()
+  local result = {}
+  if not (C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_Traits and C_Traits.GetConfigInfo and C_Traits.GetTreeNodes and C_Traits.GetNodeInfo) then
+    return result
+  end
+  local ok_config, config_id = pcall(C_ClassTalents.GetActiveConfigID)
+  if not ok_config or not config_id then return result end
+  local ok_info, config = pcall(C_Traits.GetConfigInfo, config_id)
+  if not ok_info or type(config) ~= "table" or type(config.treeIDs) ~= "table" then return result end
+
+  local seen = {}
+  for _, tree_id in ipairs(config.treeIDs) do
+    local ok_nodes, node_ids = pcall(C_Traits.GetTreeNodes, tree_id)
+    if ok_nodes and type(node_ids) == "table" then
+      for _, node_id in ipairs(node_ids) do
+        local ok_node, node = pcall(C_Traits.GetNodeInfo, config_id, node_id)
+        if ok_node and type(node) == "table" then
+          local rank = tonumber(node.currentRank) or tonumber(node.ranksPurchased) or tonumber(node.activeEntry and node.activeEntry.rank) or 0
+          rank = math.floor(rank)
+          if rank > 0 then
+            local entry_id = (node.activeEntry and node.activeEntry.entryID) or (node.entryIDs and node.entryIDs[1])
+            local name, spell_id
+            if entry_id and C_Traits.GetEntryInfo and C_Traits.GetDefinitionInfo then
+              local ok_entry, entry = pcall(C_Traits.GetEntryInfo, config_id, entry_id)
+              local def_id = ok_entry and type(entry) == "table" and tonumber(entry.definitionID) or nil
+              if def_id then
+                local ok_def, def = pcall(C_Traits.GetDefinitionInfo, def_id)
+                if ok_def and type(def) == "table" then
+                  spell_id = tonumber(def.spellID or def.overrideSpellID or def.spellId)
+                  name = clean_text(def.name)
+                end
+              end
+            end
+            if (not name or name == "") and spell_id then name = clean_text(spell_name(spell_id)) end
+            if name and name ~= "" then
+              local key = name:lower()
+              local existing = seen[key]
+              if not existing or rank > existing.rank then
+                seen[key] = {
+                  name = name,
+                  rank = rank,
+                  maxRank = math.max(rank, math.floor(tonumber(node.maxRanks) or 0)),
+                  spellId = spell_id or 0,
+                  nodeId = tonumber(node_id) or 0
+                }
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  for _, item in pairs(seen) do result[#result + 1] = item end
+  table.sort(result, function(left, right) return left.name < right.name end)
+  return result
 end
 
 local function collect_talents()
@@ -227,6 +362,7 @@ local function update_snapshot()
     if ok and type(value) == "number" then money = value end
   end
   local talents, talent_tabs = collect_talents()
+  local talent_nodes = collect_trait_talents()
   local snapshot = {
     name = name,
     firstName = first_name,
@@ -242,7 +378,8 @@ local function update_snapshot()
     equipped = collect_equipped(),
     skills = collect_skills(),
     talents = talents,
-    talentTabs = talent_tabs
+    talentTabs = talent_tabs,
+    talentNodes = talent_nodes
   }
   local key = tostring(realm) .. " - " .. tostring(name)
   db.characters[key] = snapshot

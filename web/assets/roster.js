@@ -10,6 +10,16 @@ window.Roster = (() => {
   const classById = id => CLASSES.find(c => c.id === id);
   const roleById = id => ROLES.find(r => r.id === id);
 
+  const sortForRoster = list => [...list].sort((a, b) => {
+    const aCreated = statusOf(a) === "created";
+    const bCreated = statusOf(b) === "created";
+    const aLevel = aCreated ? clampLevel(a.level) : 0;
+    const bLevel = bCreated ? clampLevel(b.level) : 0;
+    if (aLevel !== bLevel) return bLevel - aLevel;
+    if (aCreated !== bCreated) return aCreated ? -1 : 1;
+    return String(a.name || "").localeCompare(String(b.name || ""), undefined, { numeric: true, sensitivity: "base" });
+  });
+
   function createCharCard(chr) {
     const race = raceById(chr.race);
     const cls = classById(chr.cls);
@@ -78,7 +88,7 @@ window.Roster = (() => {
     }
     const grid = document.createElement("div");
     grid.className = "tracked-list";
-    list.forEach(chr => grid.appendChild(createCharCard(chr)));
+    sortForRoster(list).forEach(chr => grid.appendChild(createCharCard(chr)));
     host.appendChild(grid);
     equalizeTiles(host);
   }
@@ -92,11 +102,12 @@ window.Roster = (() => {
       host.appendChild(emptyState());
       return;
     }
+    const sorted = sortForRoster(list);
     const groups = [
-      { id: "alliance", name: "Alliance", chars: list.filter(c => c.faction === "alliance") },
-      { id: "horde", name: "Horde", chars: list.filter(c => c.faction === "horde") }
+      { id: "alliance", name: "Alliance", chars: sorted.filter(c => c.faction === "alliance") },
+      { id: "horde", name: "Horde", chars: sorted.filter(c => c.faction === "horde") }
     ];
-    const other = list.filter(c => c.faction !== "alliance" && c.faction !== "horde");
+    const other = sorted.filter(c => c.faction !== "alliance" && c.faction !== "horde");
     if (other.length) groups.push({ id: "other", name: "Other", chars: other });
 
     const visibleGroups = groups.filter(g => g.chars.length);
@@ -145,5 +156,5 @@ window.Roster = (() => {
     });
   }
 
-  return { createCharCard, renderFlat, renderGroups, renderStats, equalizeTiles, statusOf };
+  return { createCharCard, renderFlat, renderGroups, renderStats, equalizeTiles, sortForRoster, statusOf };
 })();

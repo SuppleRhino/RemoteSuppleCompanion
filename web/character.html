@@ -1952,6 +1952,7 @@ function initPlan(){
       }
       const skills = Array.isArray(snap.skills) ? snap.skills : [];
       let profCount = 0;
+      let unmatchedSkills = 0;
       if (skills.length){
         const profSkill = { ...(chr.profSkill || {}) };
         const known = [...PROFESSIONS, ...SECONDARY_PROFS];
@@ -1961,41 +1962,91 @@ function initPlan(){
           if (match && Number.isFinite(Number(skill.rank))){
             profSkill[match.id] = clampSkill(skill.rank);
             profCount += 1;
+          } else if (name) {
+            unmatchedSkills += 1;
           }
         });
-        patch.profSkill = profSkill;
+        if (profCount > 0) patch.profSkill = profSkill;
       }
+      const pulledNodes = Array.isArray(snap.talentNodes) ? snap.talentNodes : [];
       const pulledTabs = Array.isArray(snap.talentTabs) ? snap.talentTabs : [];
       const rawTalents = snap.talents && typeof snap.talents === "object" && !Array.isArray(snap.talents) ? snap.talents : null;
-      if (pulledTabs.length || rawTalents){
-        const classTrees = classTalents()?.trees || [];
+      const talentKey = value => String(value || "").toLowerCase().normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "");
+      const classTrees = classTalents()?.trees || [];
+      let talentCount = 0;
+      let pulledTalentNote = "";
+      let talentWarning = "";
+      const setTalent = (nextTalents, tree, match, rankValue) => {
+        if (!tree || !match) return;
+        const rank = Math.min(Number(match.max) || 0, Math.max(0, Math.floor(Number(rankValue) || 0)));
+        if (rank <= 0) return;
+        nextTalents[tree.name] = nextTalents[tree.name] || {};
+        nextTalents[tree.name][match.name] = rank;
+      };
+      const countTalents = talents => Object.values(talents).reduce((total, tree) => total + Object.values(tree).length, 0);
+
+      if (pulledNodes.length){
+        // WoW Forever's traits API returns a flat list of learned talents (name, rank, spell ID).
+        // Find the owning tree in this character's class data; no tree names are hardcoded.
+        const lookup = new Map();
+        classTrees.forEach(tree => (tree.talents || []).forEach(tal => {
+          const key = talentKey(tal.name);
+          if (key && !lookup.has(key)) lookup.set(key, { tree, talent: tal });
+        }));
         const nextTalents = {};
-        const addTree = (tree, entries) => {
-          if (!tree || !entries || typeof entries !== "object") return;
-          const alloc = {};
-          Object.entries(entries).forEach(([talentName, rankValue]) => {
-            const match = tree.talents.find(t => t.name.toLowerCase() === String(talentName).trim().toLowerCase());
-            const rank = Math.min(match?.max || 0, Math.max(0, Math.floor(Number(rankValue) || 0)));
-            if (match && rank > 0) alloc[match.name] = rank;
-          });
-          if (Object.keys(alloc).length) nextTalents[tree.name] = alloc;
-        };
+        const unmatched = [];
+        pulledNodes.forEach(node => {
+          const rank = Math.max(0, Math.floor(Number(node?.rank) || 0));
+          if (rank <= 0) return;
+          const hit = lookup.get(talentKey(node?.name));
+          if (hit) setTalent(nextTalents, hit.tree, hit.talent, rank);
+          else unmatched.push(String(node?.name || `spell ${node?.spellId || "?"}`));
+        });
+        const reported = pulledNodes.filter(node => Number(node?.rank) > 0).length;
+        talentCount = countTalents(nextTalents);
+        if (talentCount > 0){
+          patch.talents = nextTalents;
+          pulledTalentNote = `, ${talentCount} talent${talentCount === 1 ? "" : "s"}`;
+        }
+        if (reported > 0 && talentCount === 0){
+          talentWarning = `The game sent ${reported} talent${reported === 1 ? "" : "s"} but none matched the local ${classById(chr.cls)?.name || chr.cls} talent data.`;
+        } else if (unmatched.length){
+          talentWarning = `${unmatched.length} talent${unmatched.length === 1 ? "" : "s"} not recognised: ${unmatched.slice(0, 5).join(", ")}${unmatched.length > 5 ? ", ..." : ""}.`;
+        }
+      } else if (pulledTabs.length || (rawTalents && Object.keys(rawTalents).length)){
+        // Legacy fallback for older addon snapshots.
+        const nextTalents = {};
         if (pulledTabs.length){
           pulledTabs.forEach((tab, idx) => {
             const tabIndex = Number(tab?.index);
             const tree = (Number.isFinite(tabIndex) ? classTrees[tabIndex - 1] : null) ||
               classTrees.find(t => t.name.toLowerCase() === String(tab?.name || "").trim().toLowerCase()) ||
               classTrees[idx];
-            addTree(tree, tab?.talents);
+            if (!tree || !tab?.talents || typeof tab.talents !== "object") return;
+            Object.entries(tab.talents).forEach(([talentName, rankValue]) => {
+              const wanted = talentKey(talentName);
+              const match = (tree.talents || []).find(t => talentKey(t.name) === wanted);
+              setTalent(nextTalents, tree, match, rankValue);
+            });
           });
         } else if (rawTalents){
           Object.entries(rawTalents).forEach(([key, entries]) => {
             const tree = classTrees.find(t => t.name.toLowerCase() === String(key).trim().toLowerCase()) ||
               classTrees[Number(key) - 1];
-            addTree(tree, entries);
+            if (!tree || !entries || typeof entries !== "object") return;
+            Object.entries(entries).forEach(([talentName, rankValue]) => {
+              const wanted = talentKey(talentName);
+              const match = (tree.talents || []).find(t => talentKey(t.name) === wanted);
+              setTalent(nextTalents, tree, match, rankValue);
+            });
           });
         }
-        patch.talents = nextTalents;
+        talentCount = countTalents(nextTalents);
+        if (talentCount > 0){
+          patch.talents = nextTalents;
+          pulledTalentNote = `, ${talentCount} talent${talentCount === 1 ? "" : "s"}`;
+        }
       }
       const items = Array.isArray(snap.items) ? snap.items : [];
       const itemCounts = new Map();
@@ -2027,7 +2078,8 @@ function initPlan(){
         items,
         skills,
         talents: patch.talents || chr.talents || {},
-        talentTabs: pulledTabs
+        talentTabs: pulledTabs,
+        talentNodes: pulledNodes
       };
       persist(patch);
       renderHeader();
@@ -2038,15 +2090,14 @@ function initPlan(){
       const coin = patch.currency
         ? `${patch.currency.gold}g ${patch.currency.silver}s ${patch.currency.copper}c`
         : "game data";
-      const talentPoints = Object.values(patch.talents || {}).reduce((total, tree) =>
-        total + Object.values(tree || {}).reduce((sum, rank) => sum + (Number(rank) || 0), 0), 0);
       const professionNote = profCount
         ? `, ${profCount} profession level${profCount === 1 ? "" : "s"}`
         : "";
-      const talentNote = patch.talents
-        ? `, ${talentPoints} talent point${talentPoints === 1 ? "" : "s"}`
+      const skillWarning = skills.length && profCount === 0
+        ? `The game sent ${skills.length} skill line${skills.length === 1 ? "" : "s"} but none matched the known professions.`
         : "";
-      const message = `Pulled ${coin}, ${items.length} item stack${items.length === 1 ? "" : "s"}${professionNote}${talentNote} from game data saved ${savedLabel}. Run /reload or log out in WoW and pull again if this is not current.`;
+      const warningNote = [skillWarning, talentWarning].filter(Boolean).join(" ");
+      const message = `Pulled ${coin}, ${items.length} item stack${items.length === 1 ? "" : "s"}${professionNote}${pulledTalentNote} from game data saved ${savedLabel}.${warningNote ? ` ${warningNote}` : ""} Run /reload or log out in WoW and pull again if this is not current.`;
       setGameMessage(message, true);
       setCraftPullMessage(message, true);
       toast("Pulled current character data from the game save.");

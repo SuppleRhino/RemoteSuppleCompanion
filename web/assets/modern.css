@@ -365,17 +365,27 @@ html[data-theme="modern"] .tile-tp{font-family:var(--font-ui);font-size:10.5px;f
 html[data-theme="modern"] .page-home main.wrap{
   display:grid;grid-template-columns:minmax(0,1.58fr) minmax(0,1fr);gap:44px;align-items:start;padding-top:22px;padding-bottom:52px;
 }
+html[data-theme="modern"] .page-home main.wrap{align-items:stretch}
 html[data-theme="modern"] .page-home main > section{margin-top:0!important;min-width:0}
+html[data-theme="modern"] .page-home main > section:first-child{
+  padding:21px 22px 20px;border:1px solid var(--line);border-radius:18px;background:var(--surface);
+}
 html[data-theme="modern"] .page-home main > section:first-child .wc-keep,
 html[data-theme="modern"] .page-tracked main .wc-keep{border:0!important;border-radius:0;background:transparent!important}
-html[data-theme="modern"] .page-home main > section:first-child .wc-keep > .wc-plaque,
+html[data-theme="modern"] .page-home main > section:first-child .wc-keep > .wc-plaque{
+  display:flex;width:100%;padding:0 0 11px;border-bottom:1px solid var(--line-strong);margin:0;
+  font-family:var(--font-display);font-weight:600;font-size:25px;line-height:1.08;letter-spacing:-.02em;color:var(--ink);
+}
 html[data-theme="modern"] .page-tracked main .wc-keep > .wc-plaque{
   display:flex;width:100%;padding:0 0 9px;border-bottom:1px solid var(--line-strong);margin:0;
   font-family:var(--font-display);font-weight:600;font-size:26px;line-height:1.05;letter-spacing:-.02em;color:var(--ink);
 }
 html[data-theme="modern"] .page-home .tracked-body,
 html[data-theme="modern"] .page-tracked .tracked-body{padding:0!important}
-html[data-theme="modern"] .page-home .roster-bar,
+html[data-theme="modern"] .page-home .roster-bar{
+  display:flex;align-items:center;justify-content:flex-end;flex-wrap:nowrap;gap:0;
+  margin:-38px 0 0;min-height:38px;position:relative;z-index:1;
+}
 html[data-theme="modern"] .page-tracked .roster-bar{
   display:flex;align-items:flex-start;justify-content:flex-end;flex-wrap:nowrap;gap:0;
   margin:-38px 0 12px;min-height:38px;position:relative;z-index:1;
@@ -386,31 +396,34 @@ html[data-theme="modern"] .page-home .roster-actions,
 html[data-theme="modern"] .page-tracked .roster-actions{display:flex;gap:14px}
 html[data-theme="modern"] .page-home .roster-actions .mini,
 html[data-theme="modern"] .page-tracked .roster-actions .mini{
-  height:32px;min-height:32px;padding:0;border:0!important;border-radius:0;background:transparent!important;
+  padding:0;border:0!important;border-radius:0;background:transparent!important;
   color:var(--accent)!important;font-family:var(--font-ui);font-size:12.5px;font-weight:600;
   text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;
 }
+html[data-theme="modern"] .page-home .roster-actions .mini{height:28px;min-height:28px}
+html[data-theme="modern"] .page-tracked .roster-actions .mini{height:32px;min-height:32px}
 html[data-theme="modern"] .page-home .roster-actions .mini:hover,
 html[data-theme="modern"] .page-tracked .roster-actions .mini:hover{background:transparent!important;color:var(--ink)!important}
 html[data-theme="modern"] .page-home .tracked-list{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px}
-html[data-theme="modern"] .page-home .tracked-groups{display:block}
+html[data-theme="modern"] .page-home .tracked-groups{display:block;margin-top:13px}
+html[data-theme="modern"] .page-home .faction-group + .faction-group{margin-top:22px}
 
-/* Companion Pages becomes the plum "shortcuts" panel */
+/* Companion Pages is the matching right-hand panel; both columns share top and bottom edges */
 html[data-theme="modern"] .page-home main > section:nth-of-type(2){
-  align-self:start;padding:21px 22px 10px;border:1px solid var(--panel-border);border-radius:18px;
+  align-self:stretch;display:flex;flex-direction:column;padding:21px 22px;border:1px solid var(--panel-border);border-radius:18px;
   background:var(--panel);color:var(--panel-ink);
 }
-html[data-theme="modern"] .page-home .sec-head{display:block;margin:0 0 12px}
+html[data-theme="modern"] .page-home .sec-head{display:block;margin:0;padding:0 0 11px;border-bottom:1px solid var(--panel-line)}
 html[data-theme="modern"] .page-home .sec-head h2{
   display:block;font-family:var(--font-display);font-weight:600;font-size:25px;line-height:1.08;letter-spacing:-.02em;color:var(--panel-ink);
 }
-html[data-theme="modern"] .page-home .sec-head p{display:block;margin:4px 0 0;font-family:var(--font-ui);font-size:12px;line-height:1.4;color:var(--panel-muted)}
-html[data-theme="modern"] .page-home .page-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+html[data-theme="modern"] .page-home .sec-head p{display:none}
+html[data-theme="modern"] .page-home .page-grid{flex:1 1 auto;display:flex;flex-direction:column;gap:0}
 html[data-theme="modern"] .page-home .page-card.wc-panel{
-  display:flex;align-items:flex-start;gap:12px;padding:14px 0 12px!important;
-  border:0!important;border-top:1px solid var(--panel-line)!important;border-radius:0;background:transparent!important;box-shadow:none;
+  flex:1 1 0;display:flex;align-items:center;gap:12px;padding:13px 0!important;
+  border:0!important;border-top:0!important;border-radius:0;background:transparent!important;box-shadow:none;
 }
-html[data-theme="modern"] .page-home .page-card:last-child{padding-bottom:8px!important}
+html[data-theme="modern"] .page-home .page-card + .page-card{border-top:1px solid var(--panel-line)!important}
 html[data-theme="modern"] .page-home .page-art{padding-top:0;gap:5px;flex:none}
 html[data-theme="modern"] .page-home .page-art img{
   width:36px;height:36px;border-radius:10px;border:1px solid var(--panel-line);object-fit:cover;background:var(--panel-2);box-shadow:none;
@@ -434,13 +447,17 @@ html[data-theme="modern"] .page-tracked .tracked-groups{
 html[data-theme="modern"] .page-tracked .tracked-groups.single{grid-template-columns:minmax(0,1fr)}
 html[data-theme="modern"] .page-tracked .tracked-groups.single .faction-group{max-width:none}
 html[data-theme="modern"] .page-tracked .faction-group + .faction-group{margin-top:0}
+html[data-theme="modern"] .page-home .group-head,
 html[data-theme="modern"] .page-tracked .group-head{
   display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:0 0 9px;border-bottom:1px solid var(--line-strong);
 }
+html[data-theme="modern"] .page-home .group-head .crest,
 html[data-theme="modern"] .page-tracked .group-head .crest{width:24px;height:30px;object-fit:contain;filter:none}
+html[data-theme="modern"] .page-home .group-head h3,
 html[data-theme="modern"] .page-tracked .group-head h3{
   font-family:var(--font-display);font-weight:600;font-size:26px;line-height:1.05;letter-spacing:-.02em;text-shadow:none;color:var(--ink);
 }
+html[data-theme="modern"] .page-home .group-count,
 html[data-theme="modern"] .page-tracked .group-count{
   font-family:var(--font-ui);font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--muted);
 }
@@ -1202,9 +1219,12 @@ html[data-theme="modern"] ul.racial-list .type.act{color:var(--accent);border-co
   html[data-theme="modern"] .page-tracked .roster-bar{
     margin:10px 0 12px;min-height:0;justify-content:flex-start;flex-wrap:wrap;
   }
+  html[data-theme="modern"] .page-home .tracked-groups{margin-top:0}
+  html[data-theme="modern"] .page-home main > section:first-child{padding:18px 18px 18px}
   html[data-theme="modern"] .page-home main > section:first-child .wc-keep > .wc-plaque,
   html[data-theme="modern"] .page-tracked main .wc-keep > .wc-plaque{font-size:24px}
-  html[data-theme="modern"] .page-home main > section:nth-of-type(2){padding:18px 18px 8px}
+  html[data-theme="modern"] .page-home main > section:nth-of-type(2){padding:18px 18px 18px}
+  html[data-theme="modern"] .page-home .faction-group + .faction-group{margin-top:18px}
   html[data-theme="modern"] .page-tracked main.wrap{padding-top:18px;padding-bottom:40px}
 
   html[data-theme="modern"] .page-settings main.wrap{padding-top:18px;padding-bottom:40px}
