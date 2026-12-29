@@ -274,9 +274,9 @@
 .armory-badge.synced{color:#b9edc8;border-color:rgba(87,192,122,.55);background:rgba(87,192,122,.08)}
 .armory-badge.none{color:var(--muted)}
 .armory-text{font-size:12.5px;line-height:1.4;color:#b9c1cc}
-.armory-controls{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;flex:none}
-.armory-fields{display:flex;align-items:flex-end;gap:10px}
-.armory-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex:none}
+.armory-controls{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;flex:1 1 340px;min-width:0;max-width:100%}
+.armory-fields{display:flex;align-items:flex-end;gap:10px;min-width:0;flex:1 1 auto}
+.armory-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;flex:0 1 auto}
 .armory-bar .mini{flex:none}
 .armory-msg{flex-basis:100%;margin:0;font-size:12.5px;line-height:1.45;color:#ffb3b3}
 .armory-msg.ok{color:var(--ok)}
@@ -1119,6 +1119,39 @@ main.wrap{padding-top:48px;padding-bottom:84px}
   .prof-grid{grid-template-columns:1fr}
   .prof-grid > :last-child:nth-child(odd){grid-column:auto}
   .plan-id{flex-basis:100%}
+  .armory-bar{align-items:flex-start}
+  .armory-status{flex:1 1 100%}
+  .armory-controls{flex:1 1 100%;width:100%;align-items:stretch}
+  .armory-fields{flex:1 1 100%;width:100%}
+  .armory-fields .pctl{flex:1 1 0;min-width:0}
+  .armory-fields .lvl-wrap{display:flex;min-width:0}
+  .armory-fields .lvl{width:100%;min-width:0}
+  .armory-actions{flex:1 1 100%;width:100%;align-items:stretch}
+  .armory-actions .mini{flex:1 1 auto;min-width:0;white-space:normal;line-height:1.2}
+  .game-setup-row{align-items:stretch}
+  .game-setup-info{flex-basis:100%}
+  .game-setup-actions{flex:1 1 100%}
+  .game-setup-actions .mini{flex:1 1 auto;min-width:0}
+  .mat-head{display:none}
+  .mat-row{
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    gap:6px 12px;
+    align-items:end;
+  }
+  .mat-name{grid-column:1/-1;font-size:14px}
+  .mat-req,.mat-owned{display:flex;flex-direction:column;gap:2px}
+  .mat-need{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .mat-req::before,.mat-owned::before,.mat-need::before{
+    font-family:var(--font-label);
+    font-size:8px;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+    color:var(--muted);
+  }
+  .mat-req::before{content:"Required"}
+  .mat-owned::before{content:"Owned"}
+  .mat-need::before{content:"Still need"}
+  .mat-owned .num-input{width:100%;max-width:120px}
 }
 </style>
 </head>
