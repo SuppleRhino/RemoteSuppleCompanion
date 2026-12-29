@@ -370,7 +370,7 @@
       pill.className = `sync-pill ${state}`;
       pill.textContent = label;
       pill.title = title;
-      pill.href = "index.html#remote-h";
+      pill.href = "settings.html#remote-h";
       pill.setAttribute("aria-label", `${label}. ${title}`);
     }
 

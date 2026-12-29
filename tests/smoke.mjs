@@ -106,7 +106,7 @@ async function main() {
   const errors = [];
   page.on("pageerror", err => errors.push(`pageerror: ${err.message}`));
   page.on("console", msg => {
-    if (msg.type() === "error") errors.push(`console: ${msg.text()}`);
+    if (msg.type() === "error") errors.push(`console: ${msg.text()} @ ${msg.location().url || "unknown"}`);
   });
 
   const check = (name, fn) => {
@@ -131,11 +131,21 @@ async function main() {
     const pill = page.locator("#sync-pill");
     assert.equal(await pill.count(), 1);
     assert.equal(await pill.isHidden(), true);
-    console.log("ok - home boots with tracked tile and hidden local sync pill");
+    assert.equal(await page.locator('.topnav-link[href="settings.html"]').count(), 1);
+    assert.equal(await page.locator("#home-refresh").isVisible(), true);
+    console.log("ok - home boots with tracked tile, header action, settings link and hidden local sync pill");
+
+    // Tracked Characters focus page shows the same tile and drills into the character.
+    await page.goto(`${base}/tracked.html`);
+    await page.waitForSelector("#tracked a.char-tile");
+    assert.equal((await page.locator("h1").innerText()).trim(), "Tracked Characters");
+    assert.match(await page.locator("#tracked a.char-tile").first().innerText(), /Smoke Test/);
+    await page.locator("#tracked a.char-tile").first().click();
+    await page.waitForURL(/\/character\.html\?id=chr_smoke$/);
+    await page.waitForSelector("#plan-head h1");
+    console.log("ok - Tracked Characters lists tiles and drills into the character plan");
 
     // Character plan: level +1.
-    await page.goto(`${base}/character.html?id=chr_smoke`);
-    await page.waitForSelector("#plan-head h1");
     assert.equal((await page.locator("#plan-head h1").innerText()).trim(), "Smoke Test");
     assert.equal(await page.locator("#plan-level").inputValue(), "20");
     await page.locator("#plan-level-up").click();
@@ -176,6 +186,15 @@ async function main() {
     assert.equal(await setupToggle.getAttribute("aria-expanded"), "false");
     console.log("ok - Game Setup opens and closes with folder and addon controls");
 
+    // Settings page holds character import and (on Remote) the host connection form.
+    await page.goto(`${base}/settings.html`);
+    await page.waitForSelector("#imp-region");
+    assert.equal(await page.locator("#imp-region option").count(), 2);
+    assert.equal(await page.locator("#imp-realm option").count(), 4);
+    assert.equal(await page.locator("#imp-btn").isVisible(), true);
+    assert.equal((await page.locator('.topnav-link[aria-current="page"]').textContent()).trim(), "Settings");
+    console.log("ok - Settings page holds character import" + (await page.locator("#remote-url").count() ? " and host connection" : ""));
+
     // Mobile navigation touch targets and page fit.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${base}/races.html`);
@@ -192,7 +211,7 @@ async function main() {
         pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1
       };
     });
-    assert.ok(mobile.links.length >= 4);
+    assert.ok(mobile.links.length >= 6);
     assert.equal(mobile.links.every(link => link.height >= 44), true, JSON.stringify(mobile.links));
     assert.equal(mobile.links.every(link => link.width >= 44), true, JSON.stringify(mobile.links));
     assert.equal(mobile.pageFits, true);

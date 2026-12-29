@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tracked Characters - Remote Supple Companion</title>
+<meta name="description" content="All tracked WoW Forever characters for Remote Supple Companion. Open any character to jump into their plan.">
+<link rel="icon" type="image/png" href="assets/brand/companion-icon.png">
+<link rel="stylesheet" href="assets/fonts.css">
+<link rel="stylesheet" href="assets/ui.css">
+<link rel="stylesheet" href="assets/home.css">
+</head>
+<body>
+
+<nav class="topnav" aria-label="Primary">
+  <div class="topnav-inner">
+    <a class="topnav-brand" href="index.html">Supple Companion</a>
+    <a class="sync-pill" id="sync-pill" href="settings.html#remote-h" aria-label="Sync status" hidden></a>
+    <a class="topnav-link" href="index.html">Home</a>
+    <a class="topnav-link" href="tracked.html" aria-current="page">Tracked</a>
+    <a class="topnav-link" href="races.html">Races &amp; Factions</a>
+    <a class="topnav-link" href="planner.html">Character Planner</a>
+    <a class="topnav-link" href="settings.html">Settings</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="wc-keep hero-frame">
+      <span class="wc-plaque">World of Warcraft &middot; Forever</span>
+      <div class="hero-body">
+        <img class="logo" src="assets/brand/supple-forever-logo.png" alt="Supple Companion Forever">
+        <div class="hero-copy">
+          <h1>Tracked Characters</h1>
+          <p class="lede">
+            Every character in your companion in one place. Pick one to open their plan, or start a new character in the planner.
+          </p>
+          <div class="wc-divider"></div>
+          <div class="hero-foot">
+            <div class="meta">
+              <span class="stat"><b id="stat-total">0</b><span>Tracked</span></span>
+              <span class="stat"><b id="stat-created">0</b><span>Created</span></span>
+              <span class="stat"><b id="stat-planned">0</b><span>Planned</span></span>
+            </div>
+            <div class="hero-actions">
+              <button type="button" class="wc-button small" id="roster-refresh"><span>Refresh</span></button>
+              <a class="mini" href="planner.html">New Character</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section aria-label="Tracked characters">
+    <div class="wc-keep">
+      <h2 class="wc-plaque">All Characters</h2>
+      <div class="tracked-body">
+        <div class="roster-bar">
+          <p class="rule-note">
+            <span><b>Talent points:</b> first point at level 10, then one per level up to 60. Select a character to open their plan.</span>
+          </p>
+          <div class="roster-actions">
+            <a class="mini" href="settings.html">Import a Character</a>
+          </div>
+        </div>
+        <div class="tracked-groups" id="tracked"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="status" id="status" role="status" aria-live="polite" hidden></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/store.js"></script>
+<script src="assets/roster.js"></script>
+<script>
+const $ = sel => document.querySelector(sel);
+const REMOTE_BUILD = true;
+const refreshText = REMOTE_BUILD ? "Sync Now" : "Refresh";
+
+function readCharacters(){ return AppStore.characters(); }
+
+let toastTimer;
+function toast(message){
+  const el = $("#status");
+  el.textContent = message;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
+function renderTracked(){
+  const host = $("#tracked");
+  if (host) Roster.renderGroups(host, readCharacters());
+}
+
+async function refreshRoster(){
+  const btn = $("#roster-refresh");
+  const label = btn ? btn.querySelector("span") : null;
+  if (btn){ btn.disabled = true; if (label) label.textContent = REMOTE_BUILD ? "Syncing..." : "Refreshing..."; }
+  try {
+    if (REMOTE_BUILD){
+      const res = await AppStore.syncNow();
+      toast(res.ok ? (res.message || "Synced with host.") : (res.message || "Host unavailable. Local changes are kept."));
+    } else {
+      await AppStore.flush();
+      toast("Characters refreshed.");
+    }
+  } catch (err){
+    toast(err?.message || String(err));
+  } finally {
+    if (btn){ btn.disabled = false; if (label) label.textContent = refreshText; }
+    renderTracked();
+  }
+}
+
+$("#roster-refresh").addEventListener("click", refreshRoster);
+window.addEventListener("store-updated", renderTracked);
+
+(async () => {
+  try { await AppStore.init(); } catch {}
+  renderTracked();
+})();
+</script>
+</body>
+</html>

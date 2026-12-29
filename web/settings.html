@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Settings - Remote Supple Companion</title>
+<meta name="description" content="Host connection, character import and settings for Remote Supple Companion.">
+<link rel="icon" type="image/png" href="assets/brand/companion-icon.png">
+<link rel="stylesheet" href="assets/fonts.css">
+<link rel="stylesheet" href="assets/ui.css">
+<link rel="stylesheet" href="assets/home.css">
+</head>
+<body>
+
+<nav class="topnav" aria-label="Primary">
+  <div class="topnav-inner">
+    <a class="topnav-brand" href="index.html">Supple Companion</a>
+    <a class="sync-pill" id="sync-pill" href="settings.html#remote-h" aria-label="Sync status" hidden></a>
+    <a class="topnav-link" href="index.html">Home</a>
+    <a class="topnav-link" href="tracked.html">Tracked</a>
+    <a class="topnav-link" href="races.html">Races &amp; Factions</a>
+    <a class="topnav-link" href="planner.html">Character Planner</a>
+    <a class="topnav-link" href="settings.html" aria-current="page">Settings</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="wc-keep hero-frame">
+      <span class="wc-plaque">World of Warcraft &middot; Forever</span>
+      <div class="hero-body">
+        <img class="logo" src="assets/brand/supple-forever-logo.png" alt="Supple Companion Forever">
+        <div class="hero-copy">
+          <h1>Settings</h1>
+          <p class="lede">
+            Connect to the host, import characters from the armory and check where the remote cache is kept.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section aria-labelledby="remote-h">
+    <div class="wc-keep">
+      <h2 class="wc-plaque" id="remote-h">Host Connection</h2>
+      <div class="tracked-body">
+        <div class="import-box wc-panel">
+          <div class="import-head">
+            <h3 class="import-title">Shared App Data</h3>
+            <p>Connect to HostSuppleCompanion on your local network. Changes save to a local cache and sync when the host is reachable.</p>
+          </div>
+          <div class="import-form">
+            <div class="imp-fld remote-url">
+              <label class="lbl" for="remote-url">Host URL</label>
+              <input type="text" id="remote-url" class="imp-input" placeholder="http://192.168.1.50:47832" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="imp-fld remote-token">
+              <label class="lbl" for="remote-token">Token</label>
+              <input type="password" id="remote-token" class="imp-input" placeholder="Token from connection.txt" autocomplete="off" spellcheck="false">
+            </div>
+            <button type="button" class="mini" id="remote-test">Test Connection</button>
+            <button type="button" class="wc-button small" id="remote-save"><span>Save and Sync</span></button>
+            <button type="button" class="mini" id="remote-sync">Sync Now</button>
+          </div>
+          <div class="remote-import">
+            <span class="remote-import-label">Set up the host from an existing app-data folder</span>
+            <div class="remote-import-row">
+              <input type="file" id="remote-import-file" accept=".json,application/json" hidden>
+              <button type="button" class="mini" id="remote-import-pick">Choose companion-data.json</button>
+              <button type="button" class="wc-button small" id="remote-import-btn" disabled><span>Upload App-Data</span></button>
+              <span class="remote-file-name" id="remote-import-name">No file chosen</span>
+            </div>
+          </div>
+          <p class="import-msg" id="remote-status" role="status" aria-live="polite"></p>
+          <p class="remote-note" id="remote-state"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="import-h">
+    <div class="wc-keep">
+      <h2 class="wc-plaque" id="import-h">Import a Character</h2>
+      <div class="tracked-body">
+        <div class="import-box wc-panel">
+          <div class="import-head">
+            <h3 class="import-title">Import from Armory</h3>
+            <p>Pull a live character from WoW Forever Data by region, server and name.</p>
+          </div>
+          <div class="import-form">
+            <div class="imp-fld">
+              <label class="lbl" for="imp-region">Region</label>
+              <span class="sel-wrap"><select id="imp-region" class="imp-select" aria-label="Armory region"></select></span>
+            </div>
+            <div class="imp-fld">
+              <label class="lbl" for="imp-realm">Server</label>
+              <span class="sel-wrap"><select id="imp-realm" class="imp-select" aria-label="Armory server"></select></span>
+            </div>
+            <div class="imp-fld">
+              <label class="lbl" for="imp-first">First name</label>
+              <input type="text" id="imp-first" class="imp-input" placeholder="First name" maxlength="30" autocomplete="off">
+            </div>
+            <div class="imp-fld">
+              <label class="lbl" for="imp-last">Last name</label>
+              <input type="text" id="imp-last" class="imp-input" placeholder="Last name" maxlength="30" autocomplete="off">
+            </div>
+            <button type="button" class="wc-button small" id="imp-btn"><span>Import Character</span></button>
+          </div>
+          <p class="import-msg" id="imp-msg" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="data-h">
+    <div class="wc-keep">
+      <h2 class="wc-plaque" id="data-h">App Data</h2>
+      <div class="tracked-body">
+        <p class="settings-note">
+          Characters are cached locally in <code>app-data\companion-data-cache.json</code> next to the app and synced with HostSuppleCompanion.
+          <b>Pull from Game</b> and <b>Game Setup</b> stay on each character plan so you can refresh the character you are viewing.
+        </p>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<div class="status" id="status" role="status" aria-live="polite" hidden></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/store.js"></script>
+<script src="assets/armory.js"></script>
+<script>
+const $ = sel => document.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+function readCharacters(){ return AppStore.characters(); }
+function writeCharacters(list){ return AppStore.writeCharacters(list); }
+
+let toastTimer;
+function toast(message){
+  const el = $("#status");
+  el.textContent = message;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
+/* ---------- armory import ---------- */
+
+function initImport(){
+  const regionEl = $("#imp-region");
+  const realmEl = $("#imp-realm");
+  regionEl.innerHTML = ARMORY.REGIONS.map(r => `<option value="${r.id}">${r.name}</option>`).join("");
+  realmEl.innerHTML = ARMORY.REALMS.map(r => `<option value="${r}">${r}</option>`).join("");
+
+  async function runImport(){
+    const btn = $("#imp-btn");
+    const btnLabel = btn.querySelector("span");
+    const msg = $("#imp-msg");
+    const firstEl = $("#imp-first");
+    const lastEl = $("#imp-last");
+    const first = firstEl.value.trim();
+    const last = lastEl.value.trim();
+    const setMsg = (text, ok) => {
+      msg.textContent = text || "";
+      msg.classList.toggle("ok", !!ok);
+    };
+
+    if (!first || !last){
+      setMsg("Enter both the character's first and last name.");
+      (first ? lastEl : firstEl).focus();
+      return;
+    }
+
+    btn.disabled = true;
+    btnLabel.textContent = "Importing...";
+    setMsg("");
+
+    try {
+      const imported = await ARMORY.buildCharacter({
+        first, last,
+        region: regionEl.value,
+        realm: realmEl.value
+      });
+
+      const list = readCharacters();
+      const matchIndex = list.findIndex(c =>
+        (c.name || "").toLowerCase() === imported.name.toLowerCase() &&
+        ((c.armory && c.armory.region) || "us") === imported.armory.region
+      );
+
+      let saved;
+      if (matchIndex >= 0){
+        const existing = list[matchIndex];
+        const roles = CLASS_ROLES[imported.cls] || [];
+        saved = {
+          ...existing,
+          ...imported,
+          id: existing.id,
+          role: roles.includes(existing.role) ? existing.role : imported.role,
+          checklist: existing.checklist || [],
+          notes: existing.notes || "",
+          crafting: existing.crafting || imported.crafting,
+          armory: {
+            ...imported.armory,
+            origin: "import",
+            importedAt: existing.armory?.importedAt || imported.armory.importedAt
+          },
+          savedAt: existing.savedAt || imported.savedAt,
+          updatedAt: new Date().toISOString()
+        };
+        delete saved.warnings;
+        list[matchIndex] = saved;
+      } else {
+        saved = imported;
+        delete saved.warnings;
+        list.unshift(saved);
+      }
+
+      writeCharacters(list);
+      await AppStore.flush();
+      window.location.href = `character.html?id=${encodeURIComponent(saved.id)}&imported=1`;
+    } catch (err) {
+      btn.disabled = false;
+      btnLabel.textContent = "Import Character";
+      setMsg(err.message || "Could not import that character.");
+    }
+  }
+
+  $("#imp-btn").addEventListener("click", runImport);
+  [$("#imp-first"), $("#imp-last")].forEach(el => {
+    el.addEventListener("keydown", e => {
+      if (e.key === "Enter"){
+        e.preventDefault();
+        runImport();
+      }
+    });
+  });
+}
+
+/* ---------- host connection ---------- */
+
+function fmtRemoteWhen(iso){
+  if (!iso) return "never";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "never";
+  return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function initRemote(){
+  const urlEl = $("#remote-url");
+  const tokenEl = $("#remote-token");
+  const msgEl = $("#remote-status");
+  const stateEl = $("#remote-state");
+  const testBtn = $("#remote-test");
+  const saveBtn = $("#remote-save");
+  const syncBtn = $("#remote-sync");
+  const importFile = $("#remote-import-file");
+  const importPick = $("#remote-import-pick");
+  const importBtn = $("#remote-import-btn");
+  const importName = $("#remote-import-name");
+
+  const setMsg = (text, ok) => {
+    msgEl.textContent = text || "";
+    msgEl.classList.toggle("ok", !!ok);
+  };
+
+  const renderState = () => {
+    const meta = AppStore.getMeta();
+    if (!meta.remote){
+      stateEl.textContent = "";
+      return;
+    }
+    const sync = meta.sync || {};
+    const parts = [];
+    if (!sync.configured){
+      parts.push("No host configured. Enter the URL and token from the host connection file.");
+    } else if (meta.pending){
+      parts.push("Changes saved locally and waiting to sync.");
+    } else if (sync.lastError){
+      parts.push("Host unavailable. Changes stay in the local cache.");
+    } else if (Array.isArray(sync.conflicts) && sync.conflicts.length){
+      const names = sync.conflicts.map(item => item.name || item.id).filter(Boolean).join(", ") || "A character";
+      parts.push(`Merged a sync conflict for ${names}. The newer change was kept.`);
+    } else if (sync.ok){
+      parts.push("Synced with host.");
+    } else {
+      parts.push("Ready to sync.");
+    }
+    if (sync.lastSyncedAt) parts.push(`Last sync ${fmtRemoteWhen(sync.lastSyncedAt)}`);
+    if (sync.lastError) parts.push(sync.lastError);
+    stateEl.textContent = parts.join(" · ");
+  };
+
+  testBtn.addEventListener("click", async () => {
+    testBtn.disabled = true;
+    setMsg("Testing connection...", false);
+    const res = await AppStore.remote.test(urlEl.value, tokenEl.value);
+    testBtn.disabled = false;
+    setMsg(res.message || (res.ok ? "Connected." : "Could not connect."), !!res.ok);
+  });
+
+  saveBtn.addEventListener("click", async () => {
+    saveBtn.disabled = true;
+    try {
+      await AppStore.remote.saveConfig(urlEl.value, tokenEl.value);
+      setMsg("Host saved. Syncing...", true);
+      const res = await AppStore.syncNow();
+      renderState();
+      setMsg(res.ok ? (res.message || "Connected and synced.") : (res.message || "Saved, but sync failed. Local changes are kept."), !!res.ok);
+    } catch (err){
+      setMsg(err?.message || String(err), false);
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  syncBtn.addEventListener("click", async () => {
+    syncBtn.disabled = true;
+    setMsg("Syncing...", false);
+    try {
+      const res = await AppStore.syncNow();
+      renderState();
+      setMsg(res.ok ? (res.message || "Synced with host.") : (res.message || "Host unavailable. Changes stay in the local cache."), !!res.ok);
+    } finally {
+      syncBtn.disabled = false;
+    }
+  });
+
+  importPick.addEventListener("click", () => importFile.click());
+
+  importFile.addEventListener("change", () => {
+    const file = importFile.files && importFile.files[0];
+    importBtn.disabled = !file;
+    importName.textContent = file ? file.name : "No file chosen";
+    setMsg("", false);
+  });
+
+  importBtn.addEventListener("click", async () => {
+    const file = importFile.files && importFile.files[0];
+    if (!file){
+      setMsg("Choose companion-data.json from the app-data folder first.", false);
+      return;
+    }
+    importBtn.disabled = true;
+    importPick.disabled = true;
+    setMsg("Uploading app data to the host...", false);
+    try {
+      if (urlEl.value.trim() || tokenEl.value.trim()){
+        await AppStore.remote.saveConfig(urlEl.value, tokenEl.value);
+      }
+      const text = await file.text();
+      const res = await AppStore.remote.importAppData(text);
+      renderState();
+      setMsg(res.ok ? (res.message || "Upload complete.") : (res.message || "Upload failed."), !!res.ok);
+      if (res.ok){
+        importFile.value = "";
+        importName.textContent = "No file chosen";
+        importBtn.disabled = true;
+      }
+    } catch (err){
+      setMsg(err?.message || String(err), false);
+    } finally {
+      importPick.disabled = false;
+      if (importFile.files && importFile.files[0]) importBtn.disabled = false;
+    }
+  });
+
+  window.addEventListener("store-saved", renderState);
+  window.addEventListener("store-sync", renderState);
+  window.addEventListener("store-error", renderState);
+  window.addEventListener("store-updated", renderState);
+
+  (async () => {
+    try {
+      const cfg = await AppStore.remote.getConfig();
+      urlEl.value = cfg.url || "";
+      tokenEl.value = cfg.token || "";
+    } catch {}
+    renderState();
+  })();
+}
+
+window.addEventListener("store-error", e => toast(e.detail));
+
+(async () => {
+  try { await AppStore.init(); } catch {}
+  initImport();
+  initRemote();
+})();
+</script>
+</body>
+</html>

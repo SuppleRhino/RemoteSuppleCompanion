@@ -10,8 +10,9 @@ The full app and host split works like this:
 
 ## Differences from Supple Companion
 
-- The home page has a Host Connection section with Host URL, Token, Test Connection, Save and Sync, Sync Now and Upload App-Data controls.
-- Every page shows a sync pill in the top navigation: Synced, Pending, Offline, Conflict or Local only. The pill links to Host Connection on the home page and its tooltip shows the last sync time or error.
+- The Settings page has a Host Connection section with Host URL, Token, Test Connection, Save and Sync, Sync Now and Upload App-Data controls, plus the armory character import.
+- The home page shows all tracked characters at the top with a Sync Now button in the header. The Tracked page is a focused roster grouped by faction where you can open any character plan.
+- Every page shows a sync pill in the top navigation: Synced, Pending, Offline, Conflict or Local only. The pill links to Host Connection on the Settings page and its tooltip shows the last sync time or error.
 - Character writes go to a local cache first. Sync with the host runs on app start, after edits and from Sync Now.
 - The cache and host data use the same JSON document, with `updatedAt` stamps on changed characters and tombstones for deletes. Sync merges records by timestamp and retries on a revision conflict. Tombstones older than 30 days are removed during merge.
 - The cache keeps the last synced document as a base. If this device and the host both changed the same character since that base, the newer change is kept, the pill changes to Conflict and a dismissible notice names the character. Check the other device if you expected different changes.
