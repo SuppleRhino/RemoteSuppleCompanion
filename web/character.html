@@ -143,6 +143,7 @@
   flex:none;
 }
 .pctl{display:flex;flex-direction:column;gap:6px;min-width:0}
+.level-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .lbl{
   font-family:var(--font-label);
   font-size:9px;
@@ -867,12 +868,19 @@ main.wrap{padding-top:48px;padding-bottom:84px}
    ============================================================ */
 .craft-body{padding:28px 30px 30px}
 .craft-top{
+  position:sticky;
+  top:calc(var(--topnav-h) + var(--safe-top));
+  z-index:20;
   display:flex;
   align-items:flex-end;
   justify-content:space-between;
   flex-wrap:wrap;
   gap:10px 16px;
-  margin-bottom:12px;
+  margin:-8px 0 12px;
+  padding:8px 0 10px;
+  background:linear-gradient(180deg,#18202a 0%,#151c25 100%);
+  border-bottom:1px solid rgba(200,162,74,.22);
+  box-shadow:0 10px 14px -12px #000;
 }
 .craft-sub{
   font-family:var(--font-heading);
@@ -1561,8 +1569,12 @@ function initPlan(){
           ${created ? `
           <div class="pctl">
             <label class="lbl" for="plan-level">Level</label>
-            <span class="lvl-wrap">
-              <select class="lvl" id="plan-level" aria-label="Character level">${levelOptions}</select>
+            <span class="level-controls">
+              <span class="lvl-wrap">
+                <select class="lvl" id="plan-level" aria-label="Character level">${levelOptions}</select>
+              </span>
+              <button type="button" class="mini" id="plan-level-up" aria-label="Increase character level by 1"
+                ${currentLevel() >= 60 ? 'disabled title="Already at level 60"' : 'title="Increase level by 1"'}>+1 level</button>
             </span>
           </div>
           <div class="pctl">
@@ -1597,6 +1609,17 @@ function initPlan(){
     if (lvl){
       lvl.addEventListener("change", e => {
         persist({ level: clampLevel(e.target.value) });
+        renderHeader();
+        renderTalents();
+      });
+    }
+
+    const lvlUp = $("#plan-level-up");
+    if (lvlUp){
+      lvlUp.addEventListener("click", () => {
+        const next = clampLevel(currentLevel() + 1);
+        if (next === currentLevel()) return;
+        persist({ level: next });
         renderHeader();
         renderTalents();
       });
@@ -2708,7 +2731,7 @@ function initPlan(){
 
   $("#craft-add-item").addEventListener("click", () => {
     const item = { id: newCraftId(), name: "", qty: 1, done: false, consumed: null, materials: [{ name: "", qty: 1 }] };
-    chr.crafting.items.push(item);
+    chr.crafting.items.unshift(item);
     saveCrafting();
     renderCrafting();
     const fresh = $$(".craft-item").find(x => x.dataset.item === item.id);
