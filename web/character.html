@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Character Plan - Remote Supple Companion</title>
 <meta name="description" content="Plan a WoW Forever character: talents, professions, leveling checklist and notes.">
+<link rel="icon" type="image/png" href="assets/brand/companion-icon.png">
 <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/ui.css">
 <style>
@@ -1823,7 +1824,7 @@ function initPlan(){
     $("#plan-head").innerHTML = `
       <div class="plan-head">
         <div class="plan-id">
-          ${headshot ? `<img class="big-portrait" src="${esc(headshot)}" data-fallback="${esc(fallbackPortrait)}" onerror="this.onerror=null;this.src=this.dataset.fallback" alt="">` : ""}
+          ${headshot ? `<img class="big-portrait" src="${esc(headshot)}" data-fallback="${esc(fallbackPortrait)}" alt="">` : ""}
           <div class="plan-who">
             <h1>${esc(chr.name || "Unnamed")}</h1>
             <div class="plan-meta">${esc(race?.name ?? "?")} ${esc(cls?.name ?? "?")} · ${esc(fac?.name ?? "?")} · ${esc(role?.name ?? "?")}</div>

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Companion Home - Remote Supple Companion</title>
 <meta name="description" content="Home for Remote Supple Companion: open the reference pages and track your characters with shared host data.">
+<link rel="icon" type="image/png" href="assets/brand/companion-icon.png">
 <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/ui.css">
 <style>
@@ -775,7 +776,7 @@ function createCharCard(chr){
   tile.className = "char-tile wc-panel";
   tile.href = planHref;
   tile.innerHTML = `
-    ${headshot ? `<img class="tile-portrait" src="${esc(headshot)}" data-fallback="${esc(fallbackPortrait)}" onerror="this.onerror=null;this.src=this.dataset.fallback" alt="">` : ""}
+    ${headshot ? `<img class="tile-portrait" src="${esc(headshot)}" data-fallback="${esc(fallbackPortrait)}" alt="">` : ""}
     <span class="tile-body">
       <span class="tile-name">${esc(chr.name || "Unnamed")}</span>
       <span class="tile-meta">${esc(race?.name ?? "?")} ${esc(cls?.name ?? "?")} · ${esc(roleById(chr.role)?.name ?? "?")}</span>

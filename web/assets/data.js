@@ -240,3 +240,11 @@ function talentPointsForLevel(level){
   return lvl >= 10 ? lvl - 9 : 0;
 }
 
+/* Swap a broken portrait to its bundled fallback without inline event handlers. */
+document.addEventListener("error", ev => {
+  const img = ev.target;
+  if (!(img instanceof HTMLImageElement) || !img.dataset.fallback) return;
+  const fallback = img.dataset.fallback;
+  img.removeAttribute("data-fallback");
+  if (img.getAttribute("src") !== fallback) img.src = fallback;
+}, true);
