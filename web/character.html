@@ -79,6 +79,12 @@
 .edit-err:empty{display:none}
 .edit-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:18px}
 .edit-actions .wc-button{min-height:46px}
+.confirm-dialog{width:min(92vw,520px);max-width:520px}
+.confirm-dialog .edit-body{padding:40px 28px 24px}
+.confirm-message{margin:0;font-size:14px;line-height:1.55;color:#dfe2e8}
+@media (max-width:560px){
+  .edit-grid{grid-template-columns:1fr}
+}
 @media (max-width:560px){
   .edit-grid{grid-template-columns:1fr}
 }
@@ -492,7 +498,7 @@ main.wrap{padding-top:48px;padding-bottom:84px}
   box-shadow:0 0 0 1px rgba(200,162,74,.55);
 }
 .detail-title{min-width:0;flex:1 1 220px}
-.detail-title h3{
+.detail-title .detail-name{
   font-family:var(--font-heading);
   font-weight:400;
   font-size:19px;
@@ -664,7 +670,7 @@ main.wrap{padding-top:48px;padding-bottom:84px}
   background:url("assets/art/jewels.webp") 0 0 / 200% 200% no-repeat;
 }
 .prof-name{min-width:0;flex:1 1 auto}
-.prof-name h3{
+.prof-name .prof-title{
   font-family:var(--font-heading);
   font-weight:400;
   font-size:18px;
@@ -1084,6 +1090,10 @@ main.wrap{padding-top:48px;padding-bottom:84px}
   bottom:26px;
   translate:-50% 0;
   z-index:60;
+  display:flex;
+  align-items:center;
+  gap:14px;
+  max-width:min(92vw,720px);
   border:12px solid transparent;
   border-image:url("assets/art/plaque.webp") 20 90 fill / 12px 44px stretch;
   padding:0 24px;
@@ -1094,6 +1104,21 @@ main.wrap{padding-top:48px;padding-bottom:84px}
   filter:drop-shadow(0 14px 26px rgba(0,0,0,.75));
 }
 .status[hidden]{display:none}
+.toast-action{
+  flex:none;
+  min-height:36px;
+  padding:0 12px;
+  border:1px solid rgba(244,207,31,.6);
+  background:rgba(244,207,31,.12);
+  color:var(--gold-hi);
+  font-family:var(--font-command);
+  font-size:12px;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+  cursor:pointer;
+}
+.toast-action:hover{background:rgba(244,207,31,.24);color:#fff}
+.toast-action:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 
 .missing-keep{margin-top:58px}
 .missing-body{padding:34px 32px 32px}
@@ -1337,6 +1362,17 @@ main.wrap{padding-top:48px;padding-bottom:84px}
   </div>
 </dialog>
 
+<dialog class="edit-dialog confirm-dialog wc-keep" id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+  <span class="wc-plaque" id="confirm-title">Confirm</span>
+  <div class="edit-body">
+    <p class="confirm-message" id="confirm-message"></p>
+    <div class="edit-actions">
+      <button type="button" class="wc-button small" id="confirm-ok"><span>Confirm</span></button>
+      <button type="button" class="mini" id="confirm-cancel">Cancel</button>
+    </div>
+  </div>
+</dialog>
+
 <div class="status" id="status" role="status" aria-live="polite" hidden></div>
 
 <script src="assets/data.js"></script>
@@ -1382,13 +1418,53 @@ function esc(value){
 
 /* ---------- toast ---------- */
 let toastTimer;
-function toast(message){
+function toast(message, action){
   const el = $("#status");
-  el.textContent = message;
+  el.textContent = "";
+  const text = document.createElement("span");
+  text.textContent = message;
+  el.appendChild(text);
+  if (action){
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "toast-action";
+    btn.textContent = action.label || "Undo";
+    btn.addEventListener("click", () => {
+      clearTimeout(toastTimer);
+      el.hidden = true;
+      action.onClick?.();
+    });
+    el.appendChild(btn);
+  }
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+  toastTimer = setTimeout(() => { el.hidden = true; }, action ? (action.duration || 6500) : 2600);
 }
+
+/* ---------- confirm dialog ---------- */
+const confirmDialog = $("#confirm-dialog");
+let confirmAction = null;
+
+function askConfirm({ title, message, confirmLabel, onConfirm }){
+  $("#confirm-title").textContent = title;
+  $("#confirm-message").textContent = message;
+  $("#confirm-ok").querySelector("span").textContent = confirmLabel || "Confirm";
+  confirmAction = onConfirm;
+  confirmDialog.showModal();
+  setTimeout(() => $("#confirm-cancel").focus(), 30);
+}
+
+$("#confirm-ok").addEventListener("click", () => {
+  const action = confirmAction;
+  confirmAction = null;
+  confirmDialog.close();
+  if (action) action();
+});
+$("#confirm-cancel").addEventListener("click", () => confirmDialog.close());
+confirmDialog.addEventListener("close", () => { confirmAction = null; });
+confirmDialog.addEventListener("click", e => {
+  if (e.target === confirmDialog) confirmDialog.close();
+});
 
 /* ---------- character ---------- */
 const chrId = new URLSearchParams(location.search).get("id") || "";
@@ -2214,7 +2290,7 @@ function initPlan(){
       <div class="detail-head">
         <img class="detail-icon" src="assets/talent-icons/${esc(tal.icon)}.jpg" alt="">
         <div class="detail-title">
-          <h3>${esc(tal.name)}</h3>
+          <div class="detail-name">${esc(tal.name)}</div>
           <div class="detail-sub">${sub}</div>
         </div>
         ${showActions ? `
@@ -2321,7 +2397,7 @@ function initPlan(){
     if (!plan.length){
       host.innerHTML = `
         <div class="tplan-head">
-          <h3 class="tplan-title">Level 60 Planner</h3>
+          <div class="tplan-title">Level 60 Planner</div>
           <span class="tplan-meta"><b>0</b> / 51 points planned</span>
         </div>
         <p class="tplan-empty">
@@ -2365,7 +2441,7 @@ function initPlan(){
 
     host.innerHTML = `
       <div class="tplan-head">
-        <h3 class="tplan-title">${isPlan ? "Level 60 Plan Progress" : "Level 60 Plan"}</h3>
+        <div class="tplan-title">${isPlan ? "Level 60 Plan Progress" : "Level 60 Plan"}</div>
         ${meta}
       </div>
       <div class="tplan-bar"><span style="width:${pct}%"></span></div>
@@ -2454,7 +2530,7 @@ function initPlan(){
       return `
         <section class="tree wc-panel" aria-label="${esc(tree.name)} talent tree">
           <div class="tree-head">
-            <h3 class="tree-name">${esc(tree.name)}</h3>
+            <div class="tree-name">${esc(tree.name)}</div>
             <span class="tree-count"><b>${tSpent}</b> pts</span>
           </div>
           <div class="tree-grid">${cells}</div>
@@ -2505,12 +2581,20 @@ function initPlan(){
   }
 
   $("#talent-reset").addEventListener("click", () => {
-    if (totalSpent() === 0) return;
-    persist({ talents: {} });
-    selectedTalent = null;
-    previewTalent = null;
-    renderTalents();
-    toast("Talent build cleared.");
+    const spent = totalSpent();
+    if (spent === 0) return;
+    askConfirm({
+      title: "Reset Build",
+      message: `Clear all ${spent} points from the current talent build? The Level 60 plan stays as it is.`,
+      confirmLabel: "Reset Build",
+      onConfirm: () => {
+        persist({ talents: {} });
+        selectedTalent = null;
+        previewTalent = null;
+        renderTalents();
+        toast("Talent build cleared.");
+      }
+    });
   });
 
   $$("[data-talent-mode]").forEach(btn => btn.addEventListener("click", () => {
@@ -2523,12 +2607,20 @@ function initPlan(){
   $("#talent-undo").addEventListener("click", undoPlanLast);
 
   $("#talent-clear-plan").addEventListener("click", () => {
-    if (!planEntries().length) return;
-    persist({ talentPlan: [] });
-    selectedTalent = null;
-    previewTalent = null;
-    renderTalents();
-    toast("Level 60 talent plan cleared.");
+    const steps = planEntries().length;
+    if (!steps) return;
+    askConfirm({
+      title: "Clear Plan",
+      message: `Remove all ${steps} steps from the Level 60 talent plan? This cannot be undone.`,
+      confirmLabel: "Clear Plan",
+      onConfirm: () => {
+        persist({ talentPlan: [] });
+        selectedTalent = null;
+        previewTalent = null;
+        renderTalents();
+        toast("Level 60 talent plan cleared.");
+      }
+    });
   });
 
   /* ============================================================
@@ -2571,7 +2663,7 @@ function initPlan(){
               ? `<span class="prof-jewel" aria-hidden="true"></span>`
               : `<img class="prof-ico" src="${profIcon(p.id)}" alt="">`}
             <div class="prof-name">
-              <h3>${esc(p.name)}</h3>
+              <div class="prof-title">${esc(p.name)}</div>
               <div class="prof-kind">${esc(p.secondary ? "Secondary" : p.kind)}</div>
             </div>
             <span class="prof-tier" data-tier>${skillTier(v)}</span>
@@ -2927,10 +3019,27 @@ function initPlan(){
 
       el.querySelector("[data-tick]").addEventListener("click", () => toggleCraftItem(id));
       el.querySelector("[data-remove-item]").addEventListener("click", () => {
-        chr.crafting.items = chr.crafting.items.filter(x => x.id !== id);
+        const index = chr.crafting.items.findIndex(x => x.id === id);
+        if (index < 0) return;
+        const [removed] = chr.crafting.items.splice(index, 1);
+        const pick = craftPicks.get(id);
         craftPicks.delete(id);
         saveCrafting();
         renderCrafting();
+        toast(`${removed.name.trim() || "Item"} removed.`, {
+          label: "Undo",
+          duration: 6500,
+          onClick: () => {
+            if (chr.crafting.items.some(x => x.id === removed.id)) return;
+            chr.crafting.items.splice(Math.min(index, chr.crafting.items.length), 0, removed);
+            if (pick && !pick.loading) craftPicks.set(removed.id, pick);
+            saveCrafting();
+            renderCrafting();
+            const fresh = $$(".craft-item").find(x => x.dataset.item === removed.id);
+            fresh?.querySelector('[data-field="name"]')?.focus();
+            toast(`${removed.name.trim() || "Item"} restored.`);
+          }
+        });
       });
 
       el.querySelector("[data-pull-materials]").addEventListener("click", () => pullMaterials(id));

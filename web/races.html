@@ -389,7 +389,7 @@ article.race.flash{
 }
 .race-top .who{min-width:0}
 
-.race-top h4{
+.race-top h3{
   font-family:var(--font-heading);
   font-weight:400;
   font-size:23px;
@@ -818,7 +818,7 @@ function raceCard(race){
     <div class="race-top">
       <img class="portrait" src="${raceIcon(race.id)}" alt="" width="56" height="56">
       <div class="who">
-        <h4>${race.name}</h4>
+        <h3>${race.name}</h3>
         <div class="sub">${race.faction === "skyborne" ? "Skyborne · choose a faction" : fac.name}</div>
       </div>
     </div>
