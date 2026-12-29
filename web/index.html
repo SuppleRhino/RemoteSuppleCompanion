@@ -572,6 +572,7 @@ section + section{margin-top:58px}
 <nav class="topnav" aria-label="Primary">
   <div class="topnav-inner">
     <a class="topnav-brand" href="index.html">Supple Companion</a>
+    <a class="sync-pill" id="sync-pill" href="index.html#remote-h" aria-label="Sync status" hidden></a>
     <a class="topnav-link" href="index.html" aria-current="page">Home</a>
     <a class="topnav-link" href="races.html">Races &amp; Factions</a>
     <a class="topnav-link" href="planner.html">Character Planner</a>
@@ -1016,6 +1017,9 @@ function initRemote(){
       parts.push("Changes saved locally and waiting to sync.");
     } else if (sync.lastError){
       parts.push("Host unavailable. Changes stay in the local cache.");
+    } else if (Array.isArray(sync.conflicts) && sync.conflicts.length){
+      const names = sync.conflicts.map(item => item.name || item.id).filter(Boolean).join(", ") || "A character";
+      parts.push(`Merged a sync conflict for ${names}. The newer change was kept.`);
     } else if (sync.ok){
       parts.push("Synced with host.");
     } else {

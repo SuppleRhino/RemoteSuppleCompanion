@@ -4,10 +4,12 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use chrono::{SecondsFormat, Utc};
+use chrono::{DateTime, Duration as ChronoDuration, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{Manager, State};
+
+const TOMBSTONE_RETENTION_DAYS: i64 = 30;
 
 #[derive(Default)]
 pub struct RemoteState {
@@ -38,6 +40,8 @@ struct CacheFile {
     last_sync_error: Option<String>,
     #[serde(default)]
     document: Option<Value>,
+    #[serde(default)]
+    base_document: Option<Value>,
 }
 
 #[derive(Clone, Serialize, Deserialize, Default)]
@@ -54,6 +58,12 @@ struct RemoteStore {
 enum PutFailure {
     Conflict(RemoteStore),
     Failed(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+struct MergeConflict {
+    id: String,
+    name: String,
 }
 
 fn now_iso() -> String {
@@ -185,6 +195,16 @@ fn config_payload(config: Option<&RemoteConfig>) -> String {
 }
 
 fn response_payload(cache: CacheFile, configured: bool, ok: bool, message: &str) -> String {
+    response_payload_with_conflicts(cache, configured, ok, message, &[])
+}
+
+fn response_payload_with_conflicts(
+    cache: CacheFile,
+    configured: bool,
+    ok: bool,
+    message: &str,
+    conflicts: &[MergeConflict],
+) -> String {
     let document = cache
         .document
         .clone()
@@ -203,7 +223,8 @@ fn response_payload(cache: CacheFile, configured: bool, ok: bool, message: &str)
             "ok": ok,
             "message": message,
             "lastSyncedAt": cache.last_synced_at,
-            "lastError": cache.last_sync_error
+            "lastError": cache.last_sync_error,
+            "conflicts": conflicts
         }
     })
     .to_string()
@@ -367,7 +388,131 @@ fn should_replace(old_ts: &str, old_value: &Value, new_ts: &str, new_value: &Val
     new_text > old_text
 }
 
-fn merge_documents(local: &Value, remote: &Value) -> Value {
+fn document_map(doc: &Value, field: &str) -> HashMap<String, Value> {
+    let mut map = HashMap::new();
+    if let Some(list) = doc.get(field).and_then(Value::as_array) {
+        for item in list {
+            if let Some(id) = item.get("id").and_then(Value::as_str) {
+                map.insert(id.to_string(), item.clone());
+            }
+        }
+    }
+    map
+}
+
+fn prune_tombstones(tombstones: &mut Vec<Value>, now: DateTime<Utc>) {
+    let retention = ChronoDuration::days(TOMBSTONE_RETENTION_DAYS);
+    tombstones.retain(|item| {
+        let Some(timestamp) = item
+            .get("updatedAt")
+            .and_then(Value::as_str)
+            .or_else(|| item.get("savedAt").and_then(Value::as_str))
+        else {
+            return true;
+        };
+        match DateTime::parse_from_rfc3339(timestamp) {
+            Ok(when) => now.signed_duration_since(when.with_timezone(&Utc)) < retention,
+            Err(_) => true,
+        }
+    });
+}
+
+fn prune_document_tombstones(doc: &Value, now: DateTime<Utc>) -> Value {
+    let Some(obj) = doc.as_object() else {
+        return doc.clone();
+    };
+    let schema = obj.get("schema").and_then(Value::as_u64).unwrap_or(1);
+    let characters = obj.get("characters").cloned().unwrap_or_else(|| json!([]));
+    let mut tombstones = obj
+        .get("tombstones")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    prune_tombstones(&mut tombstones, now);
+    json!({
+        "schema": schema,
+        "characters": characters,
+        "tombstones": tombstones
+    })
+}
+
+fn find_conflicts(local: &Value, remote: &Value, base: &Value) -> Vec<MergeConflict> {
+    let base_chars = document_map(base, "characters");
+    let base_tombs = document_map(base, "tombstones");
+    let local_chars = document_map(local, "characters");
+    let local_tombs = document_map(local, "tombstones");
+    let remote_chars = document_map(remote, "characters");
+    let remote_tombs = document_map(remote, "tombstones");
+
+    let mut ids: Vec<String> = Vec::new();
+    for map in [
+        &base_chars,
+        &base_tombs,
+        &local_chars,
+        &local_tombs,
+        &remote_chars,
+        &remote_tombs,
+    ] {
+        for id in map.keys() {
+            if !ids.contains(id) {
+                ids.push(id.clone());
+            }
+        }
+    }
+    ids.sort();
+
+    let mut conflicts = Vec::new();
+    for id in ids {
+        let base_char = base_chars.get(&id);
+        let base_tomb = base_tombs.get(&id);
+        let local_char = local_chars.get(&id);
+        let local_tomb = local_tombs.get(&id);
+        let remote_char = remote_chars.get(&id);
+        let remote_tomb = remote_tombs.get(&id);
+        let local_changed = local_char != base_char || local_tomb != base_tomb;
+        let remote_changed = remote_char != base_char || remote_tomb != base_tomb;
+        if !(local_changed && remote_changed) {
+            continue;
+        }
+        let same_outcome = if local_char.is_some() || remote_char.is_some() {
+            local_char == remote_char
+        } else {
+            local_tomb.is_some() == remote_tomb.is_some()
+        };
+        if same_outcome {
+            continue;
+        }
+        let name = [local_char, remote_char, base_char]
+            .into_iter()
+            .flatten()
+            .find_map(|value| {
+                value
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+            })
+            .unwrap_or(&id)
+            .to_string();
+        conflicts.push(MergeConflict { id, name });
+    }
+    conflicts
+}
+
+fn merge_documents(
+    local: &Value,
+    remote: &Value,
+    base: Option<&Value>,
+) -> (Value, Vec<MergeConflict>) {
+    merge_documents_at(local, remote, base, Utc::now())
+}
+
+fn merge_documents_at(
+    local: &Value,
+    remote: &Value,
+    base: Option<&Value>,
+    now: DateTime<Utc>,
+) -> (Value, Vec<MergeConflict>) {
     let mut order: Vec<String> = Vec::new();
     let mut chars: HashMap<String, (String, Value)> = HashMap::new();
     let mut tombs: HashMap<String, (String, Value)> = HashMap::new();
@@ -437,17 +582,24 @@ fn merge_documents(local: &Value, remote: &Value) -> Value {
         let _ = live_ids.get(id);
         tombstones.push(tomb_value.clone());
     }
+    prune_tombstones(&mut tombstones, now);
+    let conflicts = base
+        .map(|base_doc| find_conflicts(local, remote, base_doc))
+        .unwrap_or_default();
 
     let schema = local
         .get("schema")
         .and_then(Value::as_u64)
         .or_else(|| remote.get("schema").and_then(Value::as_u64))
         .unwrap_or(1);
-    json!({
-        "schema": schema,
-        "characters": characters,
-        "tombstones": tombstones
-    })
+    (
+        json!({
+            "schema": schema,
+            "characters": characters,
+            "tombstones": tombstones
+        }),
+        conflicts,
+    )
 }
 
 fn document_has_data(doc: &Value) -> bool {
@@ -540,20 +692,31 @@ pub async fn sync_store(
     for _ in 0..4 {
         if cache.pending {
             let local_doc = normalize_document(cache.document.clone())?;
-            let merged = match remote.document.clone() {
-                Some(remote_doc) => merge_documents(&local_doc, &normalize_document(Some(remote_doc))?),
-                None => local_doc,
+            let (merged, conflicts) = match remote.document.clone() {
+                Some(remote_doc) => merge_documents(
+                    &local_doc,
+                    &normalize_document(Some(remote_doc))?,
+                    cache.base_document.as_ref(),
+                ),
+                None => (prune_document_tombstones(&local_doc, Utc::now()), Vec::new()),
             };
             match put_remote(&client, &cfg, remote.revision, &merged).await {
                 Ok(saved) => {
                     cache.revision = saved.revision;
                     cache.updated_at = saved.updated_at;
-                    cache.document = saved.document;
+                    cache.document = saved.document.clone();
+                    cache.base_document = saved.document;
                     cache.pending = false;
                     cache.last_synced_at = Some(now_iso());
                     cache.last_sync_error = None;
                     write_cache_atomic(&path, &cache)?;
-                    return Ok(response_payload(cache, true, true, "Synced with host."));
+                    return Ok(response_payload_with_conflicts(
+                        cache,
+                        true,
+                        true,
+                        "Synced with host.",
+                        &conflicts,
+                    ));
                 }
                 Err(PutFailure::Conflict(current)) => {
                     remote = current;
@@ -568,9 +731,17 @@ pub async fn sync_store(
         }
 
         if let Some(remote_doc) = remote.document.clone() {
+            let normalized = normalize_document(Some(remote_doc))?;
+            let pruned = prune_document_tombstones(&normalized, Utc::now());
+            if pruned != normalized {
+                cache.document = Some(pruned);
+                cache.pending = true;
+                continue;
+            }
             cache.revision = remote.revision;
             cache.updated_at = remote.updated_at.clone();
-            cache.document = Some(normalize_document(Some(remote_doc))?);
+            cache.document = Some(pruned.clone());
+            cache.base_document = Some(pruned);
             cache.pending = false;
             cache.last_synced_at = Some(now_iso());
             cache.last_sync_error = None;
@@ -591,6 +762,7 @@ pub async fn sync_store(
         cache.revision = remote.revision;
         cache.updated_at = remote.updated_at.clone();
         cache.document = None;
+        cache.base_document = None;
         cache.pending = false;
         cache.last_synced_at = Some(now_iso());
         cache.last_sync_error = None;
@@ -632,7 +804,12 @@ pub async fn remote_import_app_data(
     for _ in 0..4 {
         let merged = match remote.document.clone() {
             Some(remote_doc) => {
-                merge_documents(&imported, &normalize_document(Some(remote_doc))?)
+                let (merged, _) = merge_documents(
+                    &imported,
+                    &normalize_document(Some(remote_doc))?,
+                    None,
+                );
+                merged
             }
             None => imported.clone(),
         };
@@ -649,7 +826,8 @@ pub async fn remote_import_app_data(
                 let mut cache = read_cache(&path)?;
                 cache.revision = saved.revision;
                 cache.updated_at = saved.updated_at;
-                cache.document = saved.document;
+                cache.document = saved.document.clone();
+                cache.base_document = saved.document;
                 cache.pending = false;
                 cache.last_synced_at = Some(now_iso());
                 cache.last_sync_error = None;
@@ -766,6 +944,12 @@ pub async fn remote_test(url: String, token: String) -> Result<String, String> {
 mod tests {
     use super::*;
 
+    fn fixed_now() -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339("2026-12-29T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc)
+    }
+
     #[test]
     fn merge_prefers_newer_character() {
         let local = json!({
@@ -783,7 +967,8 @@ mod tests {
             ],
             "tombstones": []
         });
-        let merged = merge_documents(&local, &remote);
+        let (merged, conflicts) = merge_documents_at(&local, &remote, None, fixed_now());
+        assert!(conflicts.is_empty());
         let chars = merged["characters"].as_array().unwrap();
         assert_eq!(chars.len(), 2);
         assert_eq!(chars[0]["name"], "Newer");
@@ -805,9 +990,119 @@ mod tests {
                 { "id": "a", "updatedAt": "2026-12-24T11:00:00.000Z" }
             ]
         });
-        let merged = merge_documents(&local, &remote);
+        let (merged, conflicts) = merge_documents_at(&local, &remote, None, fixed_now());
+        assert!(conflicts.is_empty());
         assert_eq!(merged["characters"].as_array().unwrap().len(), 0);
         assert_eq!(merged["tombstones"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn merge_reports_conflict_when_both_sides_change_same_character() {
+        let base = json!({
+            "schema": 1,
+            "characters": [
+                { "id": "a", "name": "Hero", "notes": "base", "updatedAt": "2026-12-24T10:00:00.000Z" }
+            ],
+            "tombstones": []
+        });
+        let local = json!({
+            "schema": 1,
+            "characters": [
+                { "id": "a", "name": "Hero", "notes": "local", "updatedAt": "2026-12-24T11:00:00.000Z" }
+            ],
+            "tombstones": []
+        });
+        let remote = json!({
+            "schema": 1,
+            "characters": [
+                { "id": "a", "name": "Hero", "notes": "remote", "updatedAt": "2026-12-24T12:00:00.000Z" }
+            ],
+            "tombstones": []
+        });
+        let (merged, conflicts) =
+            merge_documents_at(&local, &remote, Some(&base), fixed_now());
+        assert_eq!(merged["characters"][0]["notes"], "remote");
+        assert_eq!(
+            conflicts,
+            vec![MergeConflict {
+                id: "a".to_string(),
+                name: "Hero".to_string()
+            }]
+        );
+    }
+
+    #[test]
+    fn merge_does_not_report_one_sided_change() {
+        let base = json!({
+            "schema": 1,
+            "characters": [
+                { "id": "a", "name": "Hero", "notes": "base", "updatedAt": "2026-12-24T10:00:00.000Z" }
+            ],
+            "tombstones": []
+        });
+        let changed = json!({
+            "schema": 1,
+            "characters": [
+                { "id": "a", "name": "Hero", "notes": "changed", "updatedAt": "2026-12-24T11:00:00.000Z" }
+            ],
+            "tombstones": []
+        });
+        let (_, conflicts) = merge_documents_at(&changed, &base, Some(&base), fixed_now());
+        assert!(conflicts.is_empty());
+        let (_, conflicts) = merge_documents_at(&base, &changed, Some(&base), fixed_now());
+        assert!(conflicts.is_empty());
+    }
+
+    #[test]
+    fn merge_allows_same_delete_on_both_sides() {
+        let base = json!({
+            "schema": 1,
+            "characters": [
+                { "id": "a", "name": "Hero", "updatedAt": "2026-12-24T10:00:00.000Z" }
+            ],
+            "tombstones": []
+        });
+        let local = json!({
+            "schema": 1,
+            "characters": [],
+            "tombstones": [
+                { "id": "a", "updatedAt": "2026-12-24T11:00:00.000Z" }
+            ]
+        });
+        let remote = json!({
+            "schema": 1,
+            "characters": [],
+            "tombstones": [
+                { "id": "a", "updatedAt": "2026-12-24T12:00:00.000Z" }
+            ]
+        });
+        let (merged, conflicts) =
+            merge_documents_at(&local, &remote, Some(&base), fixed_now());
+        assert!(conflicts.is_empty());
+        assert_eq!(merged["characters"].as_array().unwrap().len(), 0);
+        assert_eq!(merged["tombstones"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn merge_prunes_old_tombstones() {
+        let local = json!({
+            "schema": 1,
+            "characters": [],
+            "tombstones": [
+                { "id": "old", "updatedAt": "2026-11-01T00:00:00.000Z" },
+                { "id": "recent", "updatedAt": "2026-12-20T00:00:00.000Z" }
+            ]
+        });
+        let remote = json!({
+            "schema": 1,
+            "characters": [],
+            "tombstones": []
+        });
+        let (merged, conflicts) = merge_documents_at(&local, &remote, None, fixed_now());
+        assert!(conflicts.is_empty());
+        let tombs = merged["tombstones"].as_array().unwrap();
+        assert_eq!(tombs.len(), 1);
+        assert_eq!(tombs[0]["id"], "recent");
     }
 
     #[test]

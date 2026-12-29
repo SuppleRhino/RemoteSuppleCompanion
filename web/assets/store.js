@@ -20,7 +20,8 @@
     message: "",
     lastSyncedAt: null,
     lastError: null,
-    pending: false
+    pending: false,
+    conflicts: []
   };
   let initPromise = null;
   let saveQueue = Promise.resolve();
@@ -28,6 +29,8 @@
   let syncPromise = null;
   let syncTimer = null;
   let saveError = "";
+  let dismissedConflictKey = "";
+  let shownConflictKey = "";
 
   function clone(value){
     return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -53,6 +56,17 @@
       characters: Array.isArray(value.characters) ? value.characters : [],
       tombstones: Array.isArray(value.tombstones) ? value.tombstones : []
     };
+  }
+
+  function parseConflicts(value){
+    if (!Array.isArray(value)) return [];
+    return value.map(item => {
+      if (typeof item === "string") return { id: item, name: item };
+      if (!item || typeof item !== "object") return null;
+      const id = String(item.id || "");
+      const name = String(item.name || id || "Character");
+      return id || name ? { id, name } : null;
+    }).filter(Boolean);
   }
 
   function readLegacy(){
@@ -124,7 +138,8 @@
         message: payload.sync.message || "",
         lastSyncedAt: payload.sync.lastSyncedAt || null,
         lastError: payload.sync.lastError || null,
-        pending: !!payload.pending
+        pending: !!payload.pending,
+        conflicts: parseConflicts(payload.sync.conflicts)
       };
     }
     if (replaceDoc && payload.document !== undefined){
@@ -145,7 +160,8 @@
         message: payload.sync.message || "",
         lastSyncedAt: payload.sync.lastSyncedAt || null,
         lastError: payload.sync.lastError || null,
-        pending: !!payload.pending
+        pending: !!payload.pending,
+        conflicts: parseConflicts(payload.sync.conflicts)
       };
     }
   }
@@ -192,6 +208,7 @@
         updatedAt = nowIso();
         pending = false;
         writePreview();
+        renderSyncStatus();
         emit("store-saved", { pending: pending });
         return;
       }
@@ -203,6 +220,7 @@
       saveError = "";
       if (res.remote) scheduleSync();
       else removeLegacy();
+      renderSyncStatus();
       emit("store-saved", { pending: pending });
     }).catch(err => {
       saveError = err?.message || String(err);
@@ -238,6 +256,7 @@
       saveError = "";
       pending = false;
     }
+    renderSyncStatus();
     emit("store-sync", { sync: syncInfo, changed });
     if (changed) emit("store-updated", { detail: { changed: true } });
     return {
@@ -267,16 +286,120 @@
     };
   }
 
+  function ensureSyncNotice(){
+    let el = document.getElementById("sync-notice");
+    if (el) return el;
+    el = document.createElement("div");
+    el.id = "sync-notice";
+    el.className = "sync-notice";
+    el.setAttribute("role", "alert");
+    el.hidden = true;
+    const text = document.createElement("div");
+    text.className = "sync-notice-text";
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.className = "sync-notice-close";
+    dismiss.textContent = "Dismiss";
+    dismiss.addEventListener("click", () => {
+      dismissedConflictKey = shownConflictKey;
+      el.hidden = true;
+    });
+    el.appendChild(text);
+    el.appendChild(dismiss);
+    document.body.appendChild(el);
+    return el;
+  }
+
+  function renderSyncStatus(){
+    const pill = document.getElementById("sync-pill");
+    const meta = getMeta();
+    if (!meta.remote){
+      if (pill){
+        pill.hidden = true;
+        pill.className = "sync-pill";
+        pill.textContent = "";
+        pill.removeAttribute("title");
+        pill.removeAttribute("aria-label");
+      }
+      const notice = document.getElementById("sync-notice");
+      if (notice) notice.hidden = true;
+      return;
+    }
+
+    const sync = meta.sync || {};
+    const conflicts = Array.isArray(sync.conflicts) ? sync.conflicts : [];
+    if (!conflicts.length) dismissedConflictKey = "";
+
+    let state = "local";
+    let label = "Local only";
+    let title = "No host configured. Changes stay on this device.";
+    if (!sync.configured){
+      state = "local";
+      label = "Local only";
+      title = "No host configured. Changes stay on this device.";
+    } else if (sync.lastError){
+      state = "offline";
+      label = "Offline";
+      title = `Host unavailable.${meta.pending ? " Local changes are waiting to sync." : ""} ${sync.lastError}`.trim();
+    } else if (conflicts.length){
+      state = "conflict";
+      label = "Conflict";
+      title = "A character changed on two devices. The newer change was kept. Open Host Connection to review.";
+    } else if (meta.pending){
+      state = "pending";
+      label = "Pending";
+      title = "Changes saved locally and waiting to sync.";
+    } else if (sync.ok){
+      state = "synced";
+      label = "Synced";
+      title = "Synced with host.";
+      if (sync.lastSyncedAt){
+        const when = new Date(sync.lastSyncedAt);
+        if (!isNaN(when.getTime())){
+          title = `Synced with host. Last sync ${when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`;
+        }
+      }
+    } else {
+      state = "pending";
+      label = "Syncing";
+      title = "Checking the host for changes.";
+    }
+
+    if (pill){
+      pill.hidden = false;
+      pill.className = `sync-pill ${state}`;
+      pill.textContent = label;
+      pill.title = title;
+      pill.href = "index.html#remote-h";
+      pill.setAttribute("aria-label", `${label}. ${title}`);
+    }
+
+    const key = conflicts.map(item => `${item.id}:${item.name}`).join("|");
+    const notice = document.getElementById("sync-notice");
+    if (conflicts.length && key !== dismissedConflictKey){
+      const el = ensureSyncNotice();
+      const names = conflicts.map(item => item.name || item.id).filter(Boolean);
+      const who = names.length ? names.join(", ") : "A character";
+      el.querySelector(".sync-notice-text").textContent = `Sync conflict: ${who} changed on this device and on the host. The newer change was kept. Check the other device if you expected different changes.`;
+      shownConflictKey = key;
+      el.hidden = false;
+    } else if (notice){
+      notice.hidden = true;
+    }
+  }
+
   async function init(){
     if (initPromise) return initPromise;
     initPromise = (async () => {
       if (!inTauri){
         readPreview();
+        renderSyncStatus();
         return AppStore;
       }
       try {
         const payload = parsePayload(await invoke("load_store"));
         applyPayload(payload, { replaceDoc: true });
+        renderSyncStatus();
         if (!payload.exists){
           const legacy = readLegacy();
           if (legacy){
@@ -302,6 +425,7 @@
         saveError = err?.message || String(err);
         emit("store-error", { detail: `Could not load data: ${saveError}` });
       }
+      renderSyncStatus();
       return AppStore;
     })();
     return initPromise;
@@ -334,6 +458,7 @@
     const res = parsePayload(await invoke("remote_set_config", { url, token }));
     syncInfo.configured = !!res.configured;
     if (res.configured) remoteAvailable = true;
+    renderSyncStatus();
     return res;
   }
 
@@ -360,6 +485,7 @@
       pending = false;
       removeLegacy();
     }
+    renderSyncStatus();
     emit("store-sync", { sync: syncInfo, changed: true });
     if (res.document !== undefined) emit("store-updated", { detail: { changed: true } });
     return {
@@ -385,4 +511,9 @@
   };
 
   window.AppStore = AppStore;
+  if (document.readyState === "loading"){
+    document.addEventListener("DOMContentLoaded", renderSyncStatus);
+  } else {
+    renderSyncStatus();
+  }
 })();

@@ -11,8 +11,10 @@ The full app and host split works like this:
 ## Differences from Supple Companion
 
 - The home page has a Host Connection section with Host URL, Token, Test Connection, Save and Sync, Sync Now and Upload App-Data controls.
+- Every page shows a sync pill in the top navigation: Synced, Pending, Offline, Conflict or Local only. The pill links to Host Connection on the home page and its tooltip shows the last sync time or error.
 - Character writes go to a local cache first. Sync with the host runs on app start, after edits and from Sync Now.
-- The cache and host data use the same JSON document, with `updatedAt` stamps on changed characters and tombstones for deletes. Sync merges records by timestamp and retries on a revision conflict.
+- The cache and host data use the same JSON document, with `updatedAt` stamps on changed characters and tombstones for deletes. Sync merges records by timestamp and retries on a revision conflict. Tombstones older than 30 days are removed during merge.
+- The cache keeps the last synced document as a base. If this device and the host both changed the same character since that base, the newer change is kept, the pill changes to Conflict and a dismissible notice names the character. Check the other device if you expected different changes.
 - The build has its own product name, executable name and app identifier, `gg.wowforever.companion.remote`.
 - Connection details stay in `app-data/remote-config.json` and are never written into the shared data file.
 
@@ -113,7 +115,7 @@ A pull reads the last save written by WoW. If the values are not current, run `/
 
 ## Storage
 
-On Windows the local cache lives in `app-data/companion-data-cache.json` next to the executable. On Android it lives in the app's private data folder. It holds the cached document, the last host revision, a pending flag and the last sync status. The host URL and token are kept in `remote-config.json` in the same local folder. Nothing is written to `%APPDATA%` on Windows. The portable `app-data` override is turned off on Android because mobile apps have no writable folder next to the executable.
+On Windows the local cache lives in `app-data/companion-data-cache.json` next to the executable. On Android it lives in the app's private data folder. It holds the cached document, the last synced base document, the last host revision, a pending flag and the last sync status. The host URL and token are kept in `remote-config.json` in the same local folder. Nothing is written to `%APPDATA%` on Windows. The portable `app-data` override is turned off on Android because mobile apps have no writable folder next to the executable.
 
 On first run, existing `wowforever.characters.v1` localStorage data is moved into the local cache. The host keeps the authoritative copy in `companion-data.json`, using a wrapper with `revision`, `updatedAt` and `document`. The app reads and writes the host through these endpoints:
 
