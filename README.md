@@ -11,6 +11,7 @@ The apps and host split works like this:
 
 - The Settings page has a Host Connection section with Host URL, Token, Test Connection, Save and Sync, Sync Now, Save to Host and Upload App-Data controls, plus the armory character import.
 - Settings also has a **Hide server and remote functions** button. It stores the choice on this device and hides the Host Connection card, sync status pill and Home Sync Now button; Game Setup and Pull All from Game stay visible. Press **Show server and remote features** to bring them back.
+- Settings has an **Add-on and Game Sync** section (Classic and Modern) with the WoW Forever folder picker, **Install Addon** button, the shared Game Setup status, and install / Save & Reload / pull instructions.
 - The home page shows all tracked characters at the top with **Game Setup**, **Pull All from Game** and Sync Now buttons in the header. Game Setup opens the same WoW folder / Install Addon panel as the character page. Pull All from Game reads every tracked character's add-on snapshot in one pass (level, gold, professions, talents and crafting materials) and saves the updates together, then syncs them to the host. The Tracked page is a focused roster grouped by faction where you can open any character plan.
 - Gold from the add-on is stored as copper (`money`). The shared pull mapping accepts numeric strings and `{ gold, silver, copper }` objects too, and never overwrites an existing currency when a snapshot has no gold value.
 - Add-on v0.1.4 debounces its timer so later events (such as entering the world after the loading screen) are not dropped, refreshes shortly after entering the world, and omits `money` (keeping the previous saved gold) when `GetMoney()` does not return a valid number.
@@ -113,7 +114,7 @@ The build writes `src-tauri/target/release/remote-supple-companion.exe`. Copy or
 
 ## Game data addon
 
-The `addon/SuppleCompanionBridge` folder holds a WoW Forever addon that saves local character data. On Windows, press **Game Setup** on the Home header or a character plan, choose your WoW Forever folder and press **Install Addon**. The app copies `SuppleCompanionBridge` into `Interface\AddOns\`. Restart WoW Forever and enable **Supple Companion Bridge** at character select. You can also copy the folder by hand when the game is installed in a custom location.
+The `addon/SuppleCompanionBridge` folder holds a WoW Forever addon that saves local character data. On Windows, press **Install Addon** in **Add-on and Game Sync** on the Settings page, or open **Game Setup** on the Home header or a character plan; choose your WoW Forever folder and press **Install Addon**. The app copies `SuppleCompanionBridge` into `Interface\AddOns\`. Restart WoW Forever and enable **Supple Companion Bridge** at character select. You can also copy the folder by hand when the game is installed in a custom location.
 
 The addon records gold, bag and bank item totals, equipped items, profession skills and talents. It has no network calls or background automation. WoW writes addon data when the UI reloads or the character logs out, so run `/reload` in game or log out after changes. It also adds a small draggable **Save & Reload** button on screen (position remembered between sessions): click it to refresh the current character's snapshot, save it, and reload the UI so WoW writes SavedVariables immediately. Professions are read with `GetProfessions()` / `GetProfessionInfo()`, and class talents use WoW Forever's `C_ClassTalents` / `C_Traits` API because the classic talent calls are not present on this client. Learned talents are saved as a flat `talentNodes` list and mapped by name into the character class's trees in the app.
 
@@ -145,7 +146,7 @@ On first run, existing `wowforever.characters.v1` localStorage data is moved int
 ## Pages
 
 - `web/index.html` is the home page with tracked characters grouped by Alliance and Horde, plus Game Setup, Pull All from Game and Sync Now buttons in the header.
-- `web/settings.html` holds Host Connection, the hide-remote-features toggle, armory character import and app data notes.
+- `web/settings.html` holds Host Connection, the hide-remote-features toggle, armory character import, the Add-on and Game Sync section and app data notes.
 - `web/races.html` lists the nine races, their factions, available classes, racial abilities and the class and race matrix.
 - `web/planner.html` builds a character from faction, race, class, role, name and two professions.
 - `web/character.html` holds the plan for one saved character. Open it from a character tile or with `character.html?id=<characterId>`.

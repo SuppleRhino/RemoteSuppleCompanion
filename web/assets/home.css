@@ -563,7 +563,7 @@ main > section + section{margin-top:58px}
 .roster-bar{
   display:flex;
   align-items:center;
-  justify-content:space-between;
+  justify-content:flex-end;
   flex-wrap:wrap;
   gap:12px;
   margin-bottom:18px;
@@ -591,6 +591,22 @@ main > section + section{margin-top:58px}
 }
 
 .home-pull-msg{margin:10px 0 0;flex-basis:100%}
+.home-pull-msg[hidden]{display:none}
+.settings-game-setup{margin:0;padding:0 0 12px;border-bottom:1px solid rgba(200,162,74,.22)}
+.settings-game-setup[hidden]{display:none}
+.settings-game-setup .game-setup-row{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:10px 14px}
+.settings-game-setup .game-setup-info{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 280px}
+.settings-game-setup .lbl{font-family:var(--font-label);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.settings-game-setup .game-path{font-size:12.5px;line-height:1.45;color:var(--body,#c6ccd5);overflow-wrap:anywhere}
+.settings-game-setup .game-setup-actions{display:flex;flex-wrap:wrap;gap:8px;flex:none}
+.settings-game-setup .game-hint{margin:0;font-size:12px;line-height:1.45;color:var(--muted)}
+.settings-game-setup .game-hint.ok{color:var(--ok)}
+.settings-game-setup .game-hint:empty{display:none}
+.settings-game-setup .game-hint + .game-hint{margin-top:4px}
+.settings-addon-steps{display:flex;flex-direction:column;gap:6px}
+.settings-addon-steps .game-hint{margin:0;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.settings-addon-steps .game-hint b{color:var(--gold-hi);font-weight:400}
+.settings-addon-steps .game-hint code{font-family:Consolas,"Courier New",monospace;color:#f0d878;font-size:.95em;overflow-wrap:anywhere}
 .home-game-setup{margin:0 0 12px;padding:2px 0 12px;border-bottom:1px solid rgba(200,162,74,.22)}
 .home-game-setup[hidden]{display:none}
 .home-game-setup .game-setup-row{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:10px 14px}

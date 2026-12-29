@@ -135,12 +135,17 @@ async function main() {
     assert.equal(await page.locator("#home-refresh").isVisible(), true);
     assert.equal(await page.locator(".page-home .faction-group").count(), 1);
     assert.equal((await page.locator(".page-home .group-head h3").innerText()).trim(), "Alliance");
+    assert.equal(await page.locator(".page-home .roster-bar .rule-note").count(), 0);
+    assert.equal(await page.locator("#home-pull-msg").isVisible(), false);
+    assert.equal(await page.locator('.page-home .roster-actions a[href="tracked.html"]').isVisible(), true);
     console.log("ok - home boots with tracked tile, header action, settings link and hidden local sync pill");
 
     // Tracked Characters focus page shows the same tile and drills into the character.
     await page.goto(`${base}/tracked.html`);
     await page.waitForSelector("#tracked a.char-tile");
     assert.equal((await page.locator("h1").innerText()).trim(), "Tracked Characters");
+    assert.equal(await page.locator(".page-tracked .roster-bar .rule-note").count(), 0);
+    assert.equal(await page.locator('.page-tracked .roster-actions a[href="settings.html"]').isVisible(), true);
     assert.match(await page.locator("#tracked a.char-tile").first().innerText(), /Smoke Test/);
     await page.locator("#tracked a.char-tile").first().click();
     await page.waitForURL(/\/character\.html\?id=chr_smoke$/);
@@ -196,6 +201,18 @@ async function main() {
     assert.equal(await page.locator("#imp-btn").isVisible(), true);
     assert.equal((await page.locator('.topnav-link[aria-current="page"]').textContent()).trim(), "Settings");
     console.log("ok - Settings page holds character import" + (await page.locator("#remote-url").count() ? " and host connection" : ""));
+
+    // Settings page holds add-on install and sync info with the shared Game Setup controls.
+    assert.equal(await page.locator("#addon-h").isVisible(), true);
+    assert.equal(await page.locator("#settings-game-setup").isVisible(), true);
+    assert.equal(await page.locator("#settings-game-path").isVisible(), true);
+    assert.equal(await page.locator("#settings-game-choose-folder").isVisible(), true);
+    assert.equal(await page.locator("#settings-game-install-addon").isVisible(), true);
+    const addonSteps = await page.locator(".settings-addon-steps").innerText();
+    assert.match(addonSteps, /Save & Reload/);
+    assert.match(addonSteps, /Pull All from Game/);
+    assert.match(addonSteps, /Supple Companion Bridge/);
+    console.log("ok - Settings page holds add-on install and sync info");
 
     // Hide server and remote functions toggle hides Host Connection + Sync controls and persists across pages.
     await page.locator("#toggle-remote-ui").click();

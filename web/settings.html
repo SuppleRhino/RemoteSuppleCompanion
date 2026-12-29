@@ -36,7 +36,7 @@
         <div class="hero-copy">
           <h1><em>Settings</em></h1>
           <p class="lede">
-            Connect to the host, import characters from the armory and check where the remote cache is kept.
+            Connect to the host, import characters from the armory, install the game add-on and check where the local cache is kept.
           </p>
         </div>
       </div>
@@ -138,6 +138,38 @@
   </section>
 
 
+  <section aria-labelledby="addon-h">
+    <div class="wc-keep">
+      <h2 class="wc-plaque" id="addon-h">Add-on and Game Sync</h2>
+      <div class="tracked-body">
+        <div class="import-box wc-panel">
+          <div class="import-head">
+            <h3 class="import-title">Supple Companion Bridge</h3>
+            <p>Install the WoW Forever add-on to save each character's level, gold, bag and bank items, equipped items, professions and talents to game data. Then pull that snapshot into the client.</p>
+          </div>
+          <div class="settings-game-setup" id="settings-game-setup" hidden>
+            <div class="game-setup-row">
+              <div class="game-setup-info">
+                <span class="lbl">WoW Forever folder</span>
+                <span class="game-path" id="settings-game-path">Checking...</span>
+              </div>
+              <div class="game-setup-actions">
+                <button type="button" class="mini" id="settings-game-choose-folder">Choose Folder</button>
+                <button type="button" class="mini" id="settings-game-install-addon">Install Addon</button>
+              </div>
+            </div>
+            <p class="game-hint" id="settings-game-setup-msg" role="status" aria-live="polite"></p>
+          </div>
+          <div class="settings-addon-steps">
+            <p class="game-hint"><b>Install:</b> press <b>Install Addon</b> on Windows to copy the add-on into <code>Interface\AddOns\SuppleCompanionBridge</code>, or download the add-on zip from the release and copy the <code>SuppleCompanionBridge</code> folder there yourself.</p>
+            <p class="game-hint"><b>In game:</b> restart WoW Forever and enable <b>Supple Companion Bridge</b> at character select, then log in. Add-on v0.1.4 adds a draggable <b>Save &amp; Reload</b> button. Click it to save the current character snapshot and reload the UI so WoW writes <code>SavedVariables\SuppleCompanionBridge.lua</code>.</p>
+            <p class="game-hint"><b>Sync:</b> press <b>Pull All from Game</b> on Home or <b>Pull from Game</b> on a Windows character plan. Levels, gold, professions and talents update from the latest snapshot; Sync Now or Save to Host then shares the changes with the host.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section aria-labelledby="data-h">
     <div class="wc-keep">
       <h2 class="wc-plaque" id="data-h">App Data</h2>
@@ -157,9 +189,12 @@
 <script src="assets/data.js"></script>
 <script src="assets/store.js"></script>
 <script src="assets/armory.js"></script>
+<script src="assets/gamesetup.js"></script>
 <script>
 const $ = sel => document.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+const invokeNative = window.__TAURI__?.core?.invoke || window.__TAURI_INTERNALS__?.invoke;
+const gameSetupSupported = !/Android/i.test(navigator.userAgent || "");
 
 function readCharacters(){ return AppStore.characters(); }
 function writeCharacters(list){ return AppStore.writeCharacters(list); }
@@ -423,6 +458,13 @@ function initRemote(){
 }
 
 window.addEventListener("store-error", e => toast(e.detail));
+
+(function initSettingsGameSetup(){
+  const panel = $("#settings-game-setup");
+  if (!panel || !gameSetupSupported) return;
+  panel.hidden = false;
+  if (window.GameSetup) GameSetup.wire({ invoke: invokeNative, prefix: "settings-" });
+})();
 
 (function initRemoteVisibilityToggle(){
   const btn = $("#toggle-remote-ui");

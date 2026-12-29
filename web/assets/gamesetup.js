@@ -93,19 +93,23 @@
       choose: el(prefix, "game-choose-folder"),
       install: el(prefix, "game-install-addon")
     };
-    if (!els.toggle || !els.panel) return null;
-    let open = false;
-    els.toggle.addEventListener("click", async () => {
-      open = !open;
-      els.panel.hidden = !open;
+    if (!els.panel) return null;
+    let open = !els.panel.hidden;
+    if (els.toggle){
       els.toggle.setAttribute("aria-expanded", String(open));
-      if (open){
-        if (els.msg) els.msg.textContent = "";
-        await refresh(els, invoke);
-      }
-    });
+      els.toggle.addEventListener("click", async () => {
+        open = !open;
+        els.panel.hidden = !open;
+        els.toggle.setAttribute("aria-expanded", String(open));
+        if (open){
+          if (els.msg) els.msg.textContent = "";
+          await refresh(els, invoke);
+        }
+      });
+    }
     if (els.choose) els.choose.addEventListener("click", () => chooseFolder(els, invoke));
     if (els.install) els.install.addEventListener("click", () => installAddon(els, invoke));
+    if (open && invoke) refresh(els, invoke);
     return {
       refresh: () => refresh(els, invoke),
       chooseFolder: () => chooseFolder(els, invoke),
