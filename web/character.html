@@ -282,8 +282,15 @@
 .armory-msg.ok{color:var(--ok)}
 .armory-msg:empty{display:none}
 .game-hint{flex-basis:100%;margin:0;font-size:12px;line-height:1.45;color:var(--muted)}
+.game-hint.ok{color:var(--ok)}
 .game-hint:empty{display:none}
 .game-hint code{font-family:Consolas,"Courier New",monospace;color:#f0d878;font-size:.95em}
+.game-setup{flex-basis:100%;padding-top:10px;border-top:1px solid rgba(200,162,74,.22)}
+.game-setup[hidden]{display:none}
+.game-setup-row{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:10px 14px}
+.game-setup-info{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 280px}
+.game-path{font-size:12.5px;line-height:1.45;color:#c6ccd5;overflow-wrap:anywhere}
+.game-setup-actions{display:flex;flex-wrap:wrap;gap:8px;flex:none}
 
 /* ============================================================
    SHELL
@@ -1314,6 +1321,7 @@ const profById    = id => PROFESSIONS.find(p => p.id === id);
 const roleById    = id => ROLES.find(r => r.id === id);
 const invokeNative = window.__TAURI__?.core?.invoke || window.__TAURI_INTERNALS__?.invoke;
 const gamePullSupported = !/Android/i.test(navigator.userAgent || "");
+let gameSetupOpen = false;
 
 const SECONDARY_PROFS = [
   { id: "cooking",  name: "Cooking",  kind: "Secondary" },
@@ -1451,6 +1459,32 @@ function initPlan(){
     </div>`;
   }
 
+  function gamePullButtonsHtml(){
+    if (!gamePullSupported) return "";
+    return `
+      <button type="button" class="mini" id="game-pull">Pull from Game</button>
+      <button type="button" class="mini" id="game-setup-toggle" aria-expanded="${gameSetupOpen ? "true" : "false"}">Game Setup</button>`;
+  }
+
+  function gamePullExtrasHtml(){
+    if (!gamePullSupported) return "";
+    return `
+      <p class="game-hint" id="game-hint">Game data saves when WoW reloads or logs out. Run <code>/reload</code> in game, then Pull from Game.</p>
+      <div class="game-setup" id="game-setup"${gameSetupOpen ? "" : " hidden"}>
+        <div class="game-setup-row">
+          <div class="game-setup-info">
+            <span class="lbl">WoW Forever folder</span>
+            <span class="game-path" id="game-path">Checking...</span>
+          </div>
+          <div class="game-setup-actions">
+            <button type="button" class="mini" id="game-choose-folder">Choose Folder</button>
+            <button type="button" class="mini" id="game-install-addon">Install Addon</button>
+          </div>
+        </div>
+        <p class="game-hint" id="game-setup-msg" role="status" aria-live="polite"></p>
+      </div>`;
+  }
+
   function armoryBarHtml(){
     const linked = !!(chr.armory && chr.armory.href);
     const origin = chr.armory?.origin || "sync";
@@ -1464,11 +1498,11 @@ function initPlan(){
             <span class="armory-text">WoW Forever Data · ${esc(realm)} · ${esc(region)} · last refreshed ${esc(fmtWhen(chr.armory.refreshedAt))}</span>
           </div>
           <div class="armory-actions">
-            ${gamePullSupported ? '<button type="button" class="mini" id="game-pull">Pull from Game</button>' : ""}
+            ${gamePullButtonsHtml()}
             <button type="button" class="mini" id="armory-refresh">Refresh Character</button>
           </div>
           <p class="armory-msg" id="armory-msg" role="status" aria-live="polite"></p>
-          <p class="game-hint" id="game-hint">${gamePullSupported ? "Game data saves when WoW reloads or logs out. Run <code>/reload</code> in game, then Pull from Game." : ""}</p>
+          ${gamePullExtrasHtml()}
         </div>`;
     }
 
@@ -1497,12 +1531,12 @@ function initPlan(){
             </div>
           </div>
           <div class="armory-actions">
-            ${gamePullSupported ? '<button type="button" class="mini" id="game-pull">Pull from Game</button>' : ""}
+            ${gamePullButtonsHtml()}
             <button type="button" class="mini" id="armory-refresh">Refresh Character</button>
           </div>
         </div>
         <p class="armory-msg" id="armory-msg" role="status" aria-live="polite"></p>
-        <p class="game-hint" id="game-hint">${gamePullSupported ? "Game data saves when WoW reloads or logs out. Run <code>/reload</code> in game, then Pull from Game." : ""}</p>
+        ${gamePullExtrasHtml()}
       </div>`;
   }
 
@@ -1557,6 +1591,84 @@ function initPlan(){
     if (!msg) return;
     msg.textContent = text;
     msg.classList.toggle("ok", !!ok);
+  }
+
+  function setGameSetupMessage(text, ok){
+    const msg = $("#game-setup-msg");
+    if (!msg) return;
+    msg.textContent = text || "";
+    msg.classList.toggle("ok", !!ok);
+  }
+
+  function renderGameSetupInfo(info){
+    const pathEl = $("#game-path");
+    if (!pathEl) return;
+    const effective = info.effectivePath || "";
+    pathEl.textContent = effective
+      ? `${effective}${info.detected ? " (auto-detected)" : ""}`
+      : "No WoW Forever folder found. Choose the folder that contains WTF and Interface.";
+    const msg = $("#game-setup-msg");
+    if (msg && !msg.textContent.trim()){
+      const parts = [];
+      if (effective) parts.push(`Addon: ${info.addonInstalled ? "installed" : "not installed"}`);
+      if (effective) parts.push(`Save file: ${info.savedVariablesFound ? "found" : "not found"}`);
+      msg.textContent = parts.join(" · ");
+      msg.classList.toggle("ok", !!(info.addonInstalled && info.savedVariablesFound));
+    }
+  }
+
+  async function refreshGameSetup(){
+    if (!invokeNative) return;
+    try {
+      const raw = await invokeNative("game_setup_info");
+      const info = typeof raw === "string" ? JSON.parse(raw) : raw;
+      renderGameSetupInfo(info);
+      return info;
+    } catch (err){
+      setGameSetupMessage(err?.message || String(err), false);
+    }
+  }
+
+  async function chooseGameFolder(){
+    if (!invokeNative){
+      setGameSetupMessage("Game setup is available in the desktop app.", false);
+      return;
+    }
+    const btn = $("#game-choose-folder");
+    if (btn) btn.disabled = true;
+    try {
+      const chosen = await invokeNative("choose_game_folder");
+      if (!chosen) return;
+      const raw = await invokeNative("set_game_path", { path: chosen });
+      const info = typeof raw === "string" ? JSON.parse(raw) : raw;
+      const msg = $("#game-setup-msg");
+      if (msg) msg.textContent = "";
+      renderGameSetupInfo(info);
+      setGameSetupMessage(`WoW folder saved: ${info.effectivePath}`, true);
+    } catch (err){
+      setGameSetupMessage(err?.message || String(err), false);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function installAddonFromApp(){
+    if (!invokeNative){
+      setGameSetupMessage("Game setup is available in the desktop app.", false);
+      return;
+    }
+    const btn = $("#game-install-addon");
+    if (btn) btn.disabled = true;
+    try {
+      const raw = await invokeNative("install_game_addon");
+      setGameSetupMessage(typeof raw === "string" ? raw : "Addon installed.", true);
+      const info = await refreshGameSetup();
+      if (info) renderGameSetupInfo(info);
+    } catch (err){
+      setGameSetupMessage(err?.message || String(err), false);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   }
 
   async function pullFromGame(){
@@ -1771,6 +1883,19 @@ function initPlan(){
     if (refreshBtn) refreshBtn.addEventListener("click", refreshFromArmory);
     const gamePullBtn = $("#game-pull");
     if (gamePullBtn) gamePullBtn.addEventListener("click", pullFromGame);
+    const gameSetupToggle = $("#game-setup-toggle");
+    if (gameSetupToggle) gameSetupToggle.addEventListener("click", () => {
+      gameSetupOpen = !gameSetupOpen;
+      const panel = $("#game-setup");
+      if (panel) panel.hidden = !gameSetupOpen;
+      gameSetupToggle.setAttribute("aria-expanded", String(gameSetupOpen));
+      if (gameSetupOpen) refreshGameSetup();
+    });
+    const gameChooseBtn = $("#game-choose-folder");
+    if (gameChooseBtn) gameChooseBtn.addEventListener("click", chooseGameFolder);
+    const gameInstallBtn = $("#game-install-addon");
+    if (gameInstallBtn) gameInstallBtn.addEventListener("click", installAddonFromApp);
+    if (gameSetupOpen && $("#game-setup")) refreshGameSetup();
   }
 
   /* ============================================================

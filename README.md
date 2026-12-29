@@ -103,7 +103,7 @@ The build writes `src-tauri/target/release/remote-supple-companion.exe`. Copy or
 
 ## Game data addon
 
-The `addon/SuppleCompanionBridge` folder holds a passive WoW Forever addon that saves local character data. Copy `SuppleCompanionBridge` into `World of Warcraft\_forever_\Interface\AddOns\`, restart WoW Forever and enable **Supple Companion Bridge** at character select.
+The `addon/SuppleCompanionBridge` folder holds a passive WoW Forever addon that saves local character data. On the Windows character plan, press **Game Setup**, choose your WoW Forever folder and press **Install Addon**. The app copies `SuppleCompanionBridge` into `Interface\AddOns\`. Restart WoW Forever and enable **Supple Companion Bridge** at character select. You can also copy the folder by hand when the game is installed in a custom location.
 
 The addon records gold, bag and bank item totals, equipped items and profession skill lines. It has no buttons, network calls or automation. WoW writes addon data when the UI reloads or the character logs out, so run `/reload` in game or log out after changes.
 

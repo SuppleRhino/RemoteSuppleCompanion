@@ -2,10 +2,39 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 const ADDON_DB: &str = "SuppleCompanionBridgeDB";
 const SAVED_FILE: &str = "SuppleCompanionBridge.lua";
+const ADDON_DIR: &str = "SuppleCompanionBridge";
+const ADDON_TOC: &str = include_str!("../../addon/SuppleCompanionBridge/SuppleCompanionBridge.toc");
+const ADDON_LUA: &str = include_str!("../../addon/SuppleCompanionBridge/SuppleCompanionBridge.lua");
+
+#[derive(Default, Serialize, Deserialize)]
+struct GameConfig {
+    #[serde(default)]
+    path: String,
+}
+
+fn config_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("wow-config.json")
+}
+
+pub fn load_saved_path(data_dir: &Path) -> Option<String> {
+    let text = fs::read_to_string(config_path(data_dir)).ok()?;
+    let cfg: GameConfig = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let path = cfg.path.trim().to_string();
+    if path.is_empty() { None } else { Some(path) }
+}
+
+fn write_saved_path(data_dir: &Path, path: &str) -> Result<(), String> {
+    fs::create_dir_all(data_dir).map_err(|e| format!("Could not create {}: {e}", data_dir.display()))?;
+    let cfg = GameConfig { path: path.to_string() };
+    let text = serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?;
+    fs::write(config_path(data_dir), text)
+        .map_err(|e| format!("Could not save game folder setting: {e}"))
+}
 
 #[derive(Debug, Clone)]
 enum LuaKey {
@@ -363,8 +392,46 @@ fn add_candidate_root(roots: &mut Vec<PathBuf>, root: PathBuf) {
     }
 }
 
-fn candidate_roots() -> Vec<PathBuf> {
+pub fn normalize_wow_path(raw: &str) -> Result<PathBuf, String> {
+    let trimmed = raw.trim().trim_matches('"');
+    if trimmed.is_empty() {
+        return Err("Choose the WoW Forever folder first.".to_string());
+    }
+    let p = PathBuf::from(trimmed);
+    if !p.exists() {
+        return Err(format!("That folder does not exist: {trimmed}"));
+    }
+    if p.is_file() {
+        return Err("Choose the WoW Forever folder, not a file.".to_string());
+    }
+    if p.join("_forever_").is_dir() {
+        let forever = p.join("_forever_");
+        if forever.join("WTF").is_dir() || forever.join("Interface").is_dir() {
+            return Ok(forever);
+        }
+    }
+    let mut cur = p;
+    for _ in 0..5 {
+        if cur.join("WTF").is_dir() || cur.join("Interface").is_dir() {
+            return Ok(cur);
+        }
+        match cur.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => cur = parent.to_path_buf(),
+            _ => break,
+        }
+    }
+    Err("That folder does not look like WoW Forever. Choose the _forever_ folder or the World of Warcraft folder that contains it.".to_string())
+}
+
+fn candidate_roots(saved: Option<&str>) -> Vec<PathBuf> {
     let mut roots = Vec::new();
+    if let Some(raw) = saved {
+        if let Ok(norm) = normalize_wow_path(raw) {
+            if !roots.contains(&norm) {
+                roots.push(norm);
+            }
+        }
+    }
     if let Ok(dir) = env::var("SUPPLE_WOW_DIR") {
         let p = PathBuf::from(dir);
         if p.join("WTF").is_dir() {
@@ -395,30 +462,117 @@ fn candidate_roots() -> Vec<PathBuf> {
     roots
 }
 
-fn saved_variable_files() -> Vec<PathBuf> {
+fn saved_variable_files_for_root(root: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
-    for root in candidate_roots() {
-        let account = root.join("WTF").join("Account");
-        let direct = account.join("SavedVariables").join(SAVED_FILE);
-        if direct.is_file() {
-            files.push(direct);
+    let account = root.join("WTF").join("Account");
+    let direct = account.join("SavedVariables").join(SAVED_FILE);
+    if direct.is_file() {
+        files.push(direct);
+    }
+    let Ok(entries) = fs::read_dir(&account) else { return files };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
         }
-        let Ok(entries) = fs::read_dir(&account) else { continue };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if !path.is_dir() {
-                continue;
-            }
-            if path.file_name().and_then(|n| n.to_str()) == Some("SavedVariables") {
-                continue;
-            }
-            let file = path.join("SavedVariables").join(SAVED_FILE);
-            if file.is_file() {
+        if path.file_name().and_then(|n| n.to_str()) == Some("SavedVariables") {
+            continue;
+        }
+        let file = path.join("SavedVariables").join(SAVED_FILE);
+        if file.is_file() {
+            files.push(file);
+        }
+    }
+    files
+}
+
+fn saved_variable_files(saved: Option<&str>) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for root in candidate_roots(saved) {
+        for file in saved_variable_files_for_root(&root) {
+            if !files.contains(&file) {
                 files.push(file);
             }
         }
     }
     files
+}
+
+fn addon_installed(root: &Path) -> bool {
+    root.join("Interface")
+        .join("AddOns")
+        .join(ADDON_DIR)
+        .join("SuppleCompanionBridge.toc")
+        .is_file()
+}
+
+fn setup_info(data_dir: &Path) -> Result<String, String> {
+    let saved = load_saved_path(data_dir);
+    let selected = saved.as_deref().and_then(|raw| normalize_wow_path(raw).ok());
+    let effective = selected
+        .clone()
+        .or_else(|| candidate_roots(None).into_iter().next());
+    let effective_path = effective
+        .as_ref()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let addon = effective.as_ref().map(|p| addon_installed(p)).unwrap_or(false);
+    let saved_found = effective
+        .as_ref()
+        .map(|p| !saved_variable_files_for_root(p).is_empty())
+        .unwrap_or(false);
+    Ok(json!({
+        "path": saved.unwrap_or_default(),
+        "effectivePath": effective_path,
+        "detected": selected.is_none() && !effective_path.is_empty(),
+        "addonInstalled": addon,
+        "savedVariablesFound": saved_found
+    })
+    .to_string())
+}
+
+pub fn game_setup_info(data_dir: &Path) -> Result<String, String> {
+    setup_info(data_dir)
+}
+
+pub fn save_game_path(data_dir: &Path, raw: &str) -> Result<String, String> {
+    let norm = normalize_wow_path(raw)?;
+    let path = norm.to_string_lossy().into_owned();
+    write_saved_path(data_dir, &path)?;
+    setup_info(data_dir)
+}
+
+pub fn install_game_addon(data_dir: &Path) -> Result<String, String> {
+    let saved = load_saved_path(data_dir);
+    let root = saved
+        .as_deref()
+        .and_then(|raw| normalize_wow_path(raw).ok())
+        .or_else(|| candidate_roots(None).into_iter().next())
+        .ok_or_else(|| "No WoW Forever folder was found. Choose the WoW folder first, then install the addon.".to_string())?;
+    let addon_dir = root.join("Interface").join("AddOns").join(ADDON_DIR);
+    fs::create_dir_all(&addon_dir)
+        .map_err(|e| format!("Could not create {}: {e}", addon_dir.display()))?;
+    fs::write(addon_dir.join("SuppleCompanionBridge.toc"), ADDON_TOC)
+        .map_err(|e| format!("Could not write the addon TOC file: {e}"))?;
+    fs::write(addon_dir.join("SuppleCompanionBridge.lua"), ADDON_LUA)
+        .map_err(|e| format!("Could not write the addon Lua file: {e}"))?;
+    Ok(format!(
+        "Installed addon to {}. Restart WoW Forever and enable Supple Companion Bridge at character select.",
+        addon_dir.display()
+    ))
+}
+
+#[cfg(windows)]
+pub fn pick_folder() -> Result<Option<String>, String> {
+    let picked = rfd::FileDialog::new()
+        .set_title("Choose the WoW Forever folder")
+        .pick_folder();
+    Ok(picked.map(|p| p.to_string_lossy().into_owned()))
+}
+
+#[cfg(not(windows))]
+pub fn pick_folder() -> Result<Option<String>, String> {
+    Err("The folder picker is only available in the Windows app.".to_string())
 }
 
 fn matching_snapshot<'a>(characters: &'a Value, name: &str, realm: Option<&str>) -> Option<&'a Value> {
@@ -463,10 +617,10 @@ fn matching_snapshot<'a>(characters: &'a Value, name: &str, realm: Option<&str>)
     best
 }
 
-pub fn pull_game_snapshot(name: &str, realm: Option<&str>) -> Result<String, String> {
-    let files = saved_variable_files();
+pub fn pull_game_snapshot(name: &str, realm: Option<&str>, saved_path: Option<&str>) -> Result<String, String> {
+    let files = saved_variable_files(saved_path);
     if files.is_empty() {
-        return Err("No SuppleCompanionBridge game data was found. Install and enable the addon in WoW Forever, then run /reload or log out in game and try again.".to_string());
+        return Err("No SuppleCompanionBridge game data was found. Choose your WoW Forever folder in Game Setup, install the addon, run /reload or log out in game, then try again.".to_string());
     }
     let mut last_error = String::new();
     for file in files {

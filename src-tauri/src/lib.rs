@@ -147,8 +147,37 @@ fn data_dir(app: tauri::AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn pull_game_snapshot(name: String, realm: Option<String>) -> Result<String, String> {
-    game_data::pull_game_snapshot(&name, realm.as_deref())
+fn pull_game_snapshot(
+    app: tauri::AppHandle,
+    name: String,
+    realm: Option<String>,
+) -> Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let saved = game_data::load_saved_path(&dir);
+    game_data::pull_game_snapshot(&name, realm.as_deref(), saved.as_deref())
+}
+
+#[tauri::command]
+fn game_setup_info(app: tauri::AppHandle) -> Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    game_data::game_setup_info(&dir)
+}
+
+#[tauri::command]
+fn choose_game_folder() -> Result<Option<String>, String> {
+    game_data::pick_folder()
+}
+
+#[tauri::command]
+fn set_game_path(app: tauri::AppHandle, path: String) -> Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    game_data::save_game_path(&dir, &path)
+}
+
+#[tauri::command]
+fn install_game_addon(app: tauri::AppHandle) -> Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    game_data::install_game_addon(&dir)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -175,7 +204,11 @@ pub fn run() {
             fetch_wowforeverdata,
             fetch_warcraftforever,
             fetch_avatar_data_url,
-            pull_game_snapshot
+            pull_game_snapshot,
+            game_setup_info,
+            choose_game_folder,
+            set_game_path,
+            install_game_addon
         ])
         .run(context)
         .expect("error while running the companion app");
