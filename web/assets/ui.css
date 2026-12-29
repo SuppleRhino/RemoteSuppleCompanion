@@ -404,9 +404,9 @@ img{max-width:100%}
     -webkit-overflow-scrolling:touch;
   }
   .topnav-inner::-webkit-scrollbar{display:none}
-  .topnav-brand{font-size:15px;padding-right:4px;flex:none}
-  .topnav-link{padding:0 6px;font-size:9px;letter-spacing:.08em;height:32px;flex:none}
-  .sync-pill{height:32px;padding:0 7px;font-size:8px;letter-spacing:.06em}
+  .topnav-brand{font-size:15px;padding:0 4px 0 0;height:44px;display:inline-flex;align-items:center;flex:none}
+  .topnav-link{padding:0 8px;font-size:9px;letter-spacing:.08em;height:44px;flex:none}
+  .sync-pill{height:44px;padding:0 8px;font-size:8px;letter-spacing:.06em}
   .sync-notice{top:calc(var(--topnav-h) + var(--safe-top) + 8px);left:8px;right:8px;max-width:none;margin-left:0}
   .wrap{padding:0 16px}
   .wc-keep{border-width:16px;border-image-slice:26 fill;border-image-width:16px}

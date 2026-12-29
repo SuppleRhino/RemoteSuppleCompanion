@@ -1,0 +1,12 @@
+{
+  "name": "remote-supple-companion-smoke",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:smoke": "node tests/smoke.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
+    "playwright": "1.66.1"
+  }
+}

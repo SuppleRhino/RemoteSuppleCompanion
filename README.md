@@ -57,17 +57,23 @@ The Android app uses the same Host Connection screen and shared data flow. The h
 
 Android 17 and newer ask for nearby devices permission on first launch. This is the local network permission needed to reach the host. Allow it so sync can connect to the host on the local network.
 
-Install the APK from a release with the Android package name `gg.wowforever.companion.remote`. The release APK is signed with the local Android debug key so it can be sideloaded. Keep the debug keystore if you want future builds to update the installed app without uninstalling it first.
+Install the APK from a release with the Android package name `gg.wowforever.companion.remote`. Release APKs are signed with the dedicated `supple-companion-release.jks` key, not the Android debug key. Keep that keystore and its password file outside the repo and back them up off this PC. Android refuses updates signed with a different key, so a lost keystore means existing installs cannot be updated in place.
 
-To build the Android APK, install Android Studio, the Android SDK Platform 37, Build-Tools 36.0.0 and NDK 29.0.14206865, set `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME`, add the four Rust Android targets and install the Tauri 2 CLI. Then run:
+Debug-signed builds up to v0.4.5 cannot update over a release-signed build. Before moving to a release-signed APK, open the old app, upload app data to the host or export the character data, uninstall the old app once, then install the release APK and reconnect to the host. After that, release builds signed with the same keystore update over each other.
+
+To build the Android APK, install Android Studio, the Android SDK Platform 37, Build-Tools 36.0.0 and NDK 29.0.14206865, set `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME`, add the four Rust Android targets and run `npm ci`. Then set the release signing variables and run the build script:
 
 ```powershell
-tauri android build --apk --ci --target aarch64 x86_64
-zipalign -f -p 4 src-tauri\gen\android\app\build\outputs\apk\universal\release\app-universal-release-unsigned.apk src-tauri\gen\android\app\build\outputs\apk\universal\release\app-universal-release-aligned.apk
-apksigner sign --ks "$env:USERPROFILE\.android\debug.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "dist\Remote Supple Companion.apk" src-tauri\gen\android\app\build\outputs\apk\universal\release\app-universal-release-aligned.apk
+$env:SUPPLE_ANDROID_KEYSTORE = "C:\path\outside\repo\supple-companion-release.jks"
+$env:SUPPLE_ANDROID_KEY_ALIAS = "supple-companion"
+$env:SUPPLE_ANDROID_KEYSTORE_PASSWORD = "your store password"
+$env:SUPPLE_ANDROID_KEY_PASSWORD = "your key password"
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-android-release.ps1
 ```
 
-`zipalign` and `apksigner` are in the Android SDK Build-Tools folder.
+`scripts\build-android-release.ps1` runs `tauri android build`, aligns the APK with `zipalign`, signs it with `apksigner` using the release keystore environment variables, and verifies the signature. Pass `-SkipBuild` to re-sign an APK that was already built.
+
+Back up the keystore and password file together to at least one place off this PC, such as a password manager attachment or offline drive. Do not commit the keystore or passwords. The repo ignores `*.jks`, `*.keystore` and signing property files as an extra guard.
 
 ## Requirements
 
@@ -159,6 +165,19 @@ src-tauri/               Tauri 2 shell in Rust for Windows and Android
   icons/                 app icons
 addon/SuppleCompanionBridge/  WoW Forever addon for gold and inventory data
 ```
+
+## Checks
+
+Run `npm ci` once, then use these checks:
+
+```powershell
+$env:SMOKE_CHANNEL = "chrome"
+npm run test:smoke
+cargo test --manifest-path src-tauri\Cargo.toml
+cargo build --release --manifest-path src-tauri\Cargo.toml
+```
+
+`test:smoke` starts a local static server and checks the home tile, level `+1`, craft add item, Game Setup panel, mobile navigation targets and browser errors. `SMOKE_CHANNEL=chrome` uses an installed Chrome; on CI the workflow runs `npx playwright install --with-deps chromium` and leaves the variable unset. GitHub Actions runs the smoke test, Rust tests and a Windows release build. A separate CI job builds an unsigned Android APK with the same Tauri command used locally.
 
 ## Keeping both app repos in line
 

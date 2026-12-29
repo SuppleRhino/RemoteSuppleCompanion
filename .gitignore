@@ -14,3 +14,13 @@ __pycache__/
 
 # Local scratch files
 _*.html
+
+# Frontend smoke test dependencies
+node_modules/
+
+# Release signing keys and secrets (kept outside the repo)
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+*.keystore-password
