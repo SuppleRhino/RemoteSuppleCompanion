@@ -3,12 +3,15 @@
   var root = document.documentElement;
   var THEME_KEY = "supple.theme";
   var MODE_KEY = "supple.mode";
+  var HIDE_REMOTE_KEY = "supple.hideRemote";
   var theme = "classic";
   var mode = "light";
+  var remoteHidden = false;
 
   try {
     theme = localStorage.getItem(THEME_KEY) === "modern" ? "modern" : "classic";
     mode = localStorage.getItem(MODE_KEY) === "dark" ? "dark" : "light";
+    remoteHidden = localStorage.getItem(HIDE_REMOTE_KEY) === "1";
   } catch (err) {}
 
   function applyRoot() {
@@ -21,11 +24,24 @@
     }
   }
 
+  function applyRemoteVisibility() {
+    if (remoteHidden) root.setAttribute("data-hide-remote", "true");
+    else root.removeAttribute("data-hide-remote");
+  }
+
   function persist(key, value) {
     try { localStorage.setItem(key, value); } catch (err) {}
   }
 
   applyRoot();
+  applyRemoteVisibility();
+
+  function setRemoteFeaturesHidden(hidden) {
+    remoteHidden = !!hidden;
+    persist(HIDE_REMOTE_KEY, remoteHidden ? "1" : "0");
+    applyRemoteVisibility();
+    window.dispatchEvent(new CustomEvent("remotevisibilitychange", { detail: { hidden: remoteHidden } }));
+  }
 
   function paintSwitch(box) {
     box.querySelectorAll("[data-set-theme]").forEach(function (btn) {
@@ -110,10 +126,22 @@
     if (box) paintSwitch(box);
   });
 
+  window.addEventListener("storage", function (event) {
+    if (event.key !== HIDE_REMOTE_KEY) return;
+    try { remoteHidden = localStorage.getItem(HIDE_REMOTE_KEY) === "1"; } catch (err) {}
+    applyRemoteVisibility();
+    window.dispatchEvent(new CustomEvent("remotevisibilitychange", { detail: { hidden: remoteHidden } }));
+  });
+
   window.Appearance = {
     get theme() { return theme; },
     get mode() { return mode; },
     setTheme: setTheme,
     setMode: setMode
   };
+  window.RemoteVisibility = {
+    get hidden() { return remoteHidden; },
+    setHidden: setRemoteFeaturesHidden
+  };
+  window.setRemoteFeaturesHidden = setRemoteFeaturesHidden;
 })();

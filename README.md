@@ -1,17 +1,17 @@
-# Remote Supple Companion
+# Supple Companion Client
 
-Remote Supple Companion is the shared-data variant of Supple Companion for World of Warcraft: Forever. It keeps the same reference pages, character planner and per-character plans as Supple Companion, and adds a Host Connection panel that syncs app data through HostSuppleCompanion on a local network.
+Supple Companion Client is the companion app for World of Warcraft: Forever. It has reference pages, a character planner and per-character plans, and syncs shared app data through HostSuppleCompanion on a local network. It replaces the older standalone Supple Companion app (archived).
 
-The full app and host split works like this:
+The apps and host split works like this:
 
-- `SuppleCompanion` is the portable Windows app with a local `app-data/companion-data.json` file.
+- `SuppleCompanionClient` is this repo. It builds the Windows and Android client. Each build works offline from a local cache and syncs with the host when it can reach it.
 - `HostSuppleCompanion` is the Windows host service and installer that stores one shared data file on a machine that is always on.
-- `RemoteSuppleCompanion` is this repo. It builds for Windows and Android. Each build works offline from a local cache and syncs with the host when it can reach it.
 
-## Differences from Supple Companion
+## Features
 
 - The Settings page has a Host Connection section with Host URL, Token, Test Connection, Save and Sync, Sync Now, Save to Host and Upload App-Data controls, plus the armory character import.
-- The home page shows all tracked characters at the top with **Pull All from Game** and Sync Now buttons in the header. Pull All from Game reads every tracked character's add-on snapshot in one pass (level, gold, professions, talents and crafting materials) and saves the updates together, then syncs them to the host. The Tracked page is a focused roster grouped by faction where you can open any character plan.
+- Settings also has a **Hide server and remote functions** button. It stores the choice on this device and hides the Host Connection card, sync status pill and Home Sync Now button; Game Setup and Pull All from Game stay visible. Press **Show server and remote features** to bring them back.
+- The home page shows all tracked characters at the top with **Game Setup**, **Pull All from Game** and Sync Now buttons in the header. Game Setup opens the same WoW folder / Install Addon panel as the character page. Pull All from Game reads every tracked character's add-on snapshot in one pass (level, gold, professions, talents and crafting materials) and saves the updates together, then syncs them to the host. The Tracked page is a focused roster grouped by faction where you can open any character plan.
 - Gold from the add-on is stored as copper (`money`). The shared pull mapping accepts numeric strings and `{ gold, silver, copper }` objects too, and never overwrites an existing currency when a snapshot has no gold value.
 - Add-on v0.1.4 debounces its timer so later events (such as entering the world after the loading screen) are not dropped, refreshes shortly after entering the world, and omits `money` (keeping the previous saved gold) when `GetMoney()` does not return a valid number.
 - Every page shows a sync pill in the top navigation: Synced, Pending, Offline, Conflict or Local only. The pill links to Host Connection on the Settings page and its tooltip shows the last sync time or error.
@@ -20,7 +20,7 @@ The full app and host split works like this:
 - The build has its own product name, executable name and app identifier, `gg.wowforever.companion.remote`.
 - Connection details stay in `app-data/remote-config.json` and are never written into the shared data file.
 
-Everything else, such as the races page, planner, talent planner, armory import, professions, crafting calculator, checklist and notes, is shared with `SuppleCompanion`.
+The races page, planner, talent planner, armory import, professions, crafting calculator, checklist and notes are all part of the client.
 
 ## Host setup
 
@@ -35,7 +35,7 @@ The host stores its data in `C:\ProgramData\SuppleCompanionHost\companion-data.j
 
 ## Connect the app to the host
 
-Open Remote Supple Companion and find the Host Connection section on the home page.
+Open Supple Companion Client and find the Host Connection section on the Settings page.
 
 1. Enter the host URL from `connection.txt`.
 2. Enter the token.
@@ -109,11 +109,11 @@ cd src-tauri
 cargo build --release
 ```
 
-The build writes `src-tauri/target/release/remote-supple-companion.exe`. Copy or rename that file to `Remote Supple Companion.exe`. The `dist/` folder is ignored by git. Built executables and Android packages are attached to GitHub releases.
+The build writes `src-tauri/target/release/remote-supple-companion.exe`. Copy or rename that file to `Supple Companion Client.exe`. The `dist/` folder is ignored by git. Built executables and Android packages are attached to GitHub releases.
 
 ## Game data addon
 
-The `addon/SuppleCompanionBridge` folder holds a WoW Forever addon that saves local character data. On the Windows character plan, press **Game Setup**, choose your WoW Forever folder and press **Install Addon**. The app copies `SuppleCompanionBridge` into `Interface\AddOns\`. Restart WoW Forever and enable **Supple Companion Bridge** at character select. You can also copy the folder by hand when the game is installed in a custom location.
+The `addon/SuppleCompanionBridge` folder holds a WoW Forever addon that saves local character data. On Windows, press **Game Setup** on the Home header or a character plan, choose your WoW Forever folder and press **Install Addon**. The app copies `SuppleCompanionBridge` into `Interface\AddOns\`. Restart WoW Forever and enable **Supple Companion Bridge** at character select. You can also copy the folder by hand when the game is installed in a custom location.
 
 The addon records gold, bag and bank item totals, equipped items, profession skills and talents. It has no network calls or background automation. WoW writes addon data when the UI reloads or the character logs out, so run `/reload` in game or log out after changes. It also adds a small draggable **Save & Reload** button on screen (position remembered between sessions): click it to refresh the current character's snapshot, save it, and reload the UI so WoW writes SavedVariables immediately. Professions are read with `GetProfessions()` / `GetProfessionInfo()`, and class talents use WoW Forever's `C_ClassTalents` / `C_Traits` API because the classic talent calls are not present on this client. Learned talents are saved as a flat `talentNodes` list and mapped by name into the character class's trees in the app.
 
@@ -144,7 +144,8 @@ On first run, existing `wowforever.characters.v1` localStorage data is moved int
 
 ## Pages
 
-- `web/index.html` is the home page with Host Connection, armory import and tracked characters grouped by Alliance and Horde.
+- `web/index.html` is the home page with tracked characters grouped by Alliance and Horde, plus Game Setup, Pull All from Game and Sync Now buttons in the header.
+- `web/settings.html` holds Host Connection, the hide-remote-features toggle, armory character import and app data notes.
 - `web/races.html` lists the nine races, their factions, available classes, racial abilities and the class and race matrix.
 - `web/planner.html` builds a character from faction, race, class, role, name and two professions.
 - `web/character.html` holds the plan for one saved character. Open it from a character tile or with `character.html?id=<characterId>`.
@@ -153,7 +154,7 @@ All links and asset paths in `web/` are relative.
 
 ## Themes
 
-Classic WoW is the default look. The **Classic / Modern** switch in the top bar opens the modern Supper Club theme, and **Light / Dark** appears beside it while Modern is selected. The choice is saved per device in `localStorage` (`supple.theme`, `supple.mode`) and follows you across pages, including on Android.
+Classic WoW is the default look. The **Classic / Modern** switch in the top bar opens the modern Supper Club theme, and **Light / Dark** appears beside it while Modern is selected. The choice is saved per device in `localStorage` (`supple.theme`, `supple.mode`) and follows you across pages, including on Android. The Settings toggle for hiding server and remote functions is stored in `supple.hideRemote` and applies to every page (`html[data-hide-remote="true"]` hides anything marked `data-remote-feature`).
 
 Classic keeps the warcraftcn frames, plaques, buttons, icons and LifeCraft lettering. Modern styles live in `web/assets/modern.css` behind `html[data-theme="modern"]`, and its fonts (Newsreader, Familjen Grotesk, DM Mono) are self-hosted in `web/assets/fonts/` so the pages still work offline. On narrow screens the top bar scrolls sideways to reach the appearance switch.
 
@@ -197,9 +198,9 @@ cargo build --release --manifest-path src-tauri\Cargo.toml
 
 `test:smoke` starts a local static server and checks the home tile, level `+1`, craft add item, Game Setup panel, Classic as the default, the Modern Light/Dark switch with self-hosted fonts and persistence, mobile navigation targets, mobile page fit and browser errors. `SMOKE_CHANNEL=chrome` uses an installed Chrome; on CI the workflow runs `npx playwright install --with-deps chromium` and leaves the variable unset. GitHub Actions runs the smoke test, Rust tests and a Windows release build. A separate CI job builds an unsigned Android APK with the same Tauri command used locally.
 
-## Keeping both app repos in line
+## Repository layout
 
-Feature work starts in `SuppleCompanion`, then gets merged into this repo from its `upstream` remote. Remote-specific code stays in `src-tauri/src/remote.rs` and the Host Connection block in `web/index.html`, so merges stay small. Both repos share `web/assets/store.js` and the same JSON document format.
+This is the single client repo (`SuppleCompanionClient`); it builds for Windows and Android. The older standalone `SuppleCompanion` repo is archived. Host sync code lives in `src-tauri/src/remote.rs` and `web/assets/store.js`, and the Host Connection UI is on the Settings page.
 
 ## Network calls
 

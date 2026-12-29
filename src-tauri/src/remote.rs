@@ -234,7 +234,7 @@ fn build_client(connect_ms: u64, total_secs: u64) -> Result<reqwest::Client, Str
     reqwest::Client::builder()
         .connect_timeout(Duration::from_millis(connect_ms))
         .timeout(Duration::from_secs(total_secs))
-        .user_agent(format!("RemoteSuppleCompanion/{}", env!("CARGO_PKG_VERSION")))
+        .user_agent(format!("SuppleCompanionClient/{}", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| format!("Could not start the HTTP client: {e}"))
 }

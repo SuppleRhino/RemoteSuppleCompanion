@@ -75,7 +75,7 @@ main > section + section{margin-top:20px}
 .group-head .crest{width:22px;height:27px}
 .group-head h3{font-size:20px}
 .group-count{font-size:8.5px}
-.faction-group + .faction-group{margin-top:14px}
+.faction-group + .faction-group{margin-top:20px}
 
 .page-grid{gap:10px}
 .page-card{padding:12px 14px;gap:12px}

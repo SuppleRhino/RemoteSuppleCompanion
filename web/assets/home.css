@@ -148,7 +148,7 @@ main > section + section{margin-top:58px}
 .tracked-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px;align-items:start}
 .tracked-groups.single{grid-template-columns:minmax(0,1fr)}
 .tracked-groups.single .faction-group{max-width:560px}
-.faction-group{min-width:0;margin-top:0 !important}
+.faction-group{min-width:0}
 .group-head{
   display:flex;
   align-items:center;
@@ -591,4 +591,16 @@ main > section + section{margin-top:58px}
 }
 
 .home-pull-msg{margin:10px 0 0;flex-basis:100%}
+.home-game-setup{margin:0 0 12px;padding:2px 0 12px;border-bottom:1px solid rgba(200,162,74,.22)}
+.home-game-setup[hidden]{display:none}
+.home-game-setup .game-setup-row{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:10px 14px}
+.home-game-setup .game-setup-info{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 280px}
+.home-game-setup .lbl{font-family:var(--font-label);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.home-game-setup .game-path{font-size:12.5px;line-height:1.45;color:var(--body,#c6ccd5);overflow-wrap:anywhere}
+.home-game-setup .game-setup-actions{display:flex;flex-wrap:wrap;gap:8px;flex:none}
+.home-game-setup .game-hint{margin:0;font-size:12px;line-height:1.45;color:var(--muted)}
+.home-game-setup .game-hint.ok{color:var(--ok)}
+.home-game-setup .game-hint:empty{display:none}
+.home-game-setup .game-hint + .game-hint{margin-top:4px}
+.home-game-setup .game-hint b{color:var(--gold-hi);font-weight:400}
 

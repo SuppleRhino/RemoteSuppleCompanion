@@ -1,5 +1,5 @@
 {
-  "name": "remote-supple-companion-smoke",
+  "name": "supple-companion-client-smoke",
   "private": true,
   "type": "module",
   "scripts": {

@@ -452,3 +452,7 @@ img{max-width:100%}
   html{scroll-behavior:auto}
   *,*::before,*::after{transition:none !important;animation:none !important}
 }
+
+/* Hide server/sync controls when the user enables the Settings toggle. */
+html[data-hide-remote="true"] [data-remote-feature]{display:none!important}
+

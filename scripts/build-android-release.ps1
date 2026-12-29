@@ -50,7 +50,7 @@ if (-not $SkipBuild) {
 $releaseDir = Join-Path $root "src-tauri\gen\android\app\build\outputs\apk\universal\release"
 $unsigned = Join-Path $releaseDir "app-universal-release-unsigned.apk"
 $aligned = Join-Path $releaseDir "app-universal-release-aligned.apk"
-$out = Join-Path $root "dist\Remote Supple Companion.apk"
+$out = Join-Path $root "dist\Supple Companion Client.apk"
 if (-not (Test-Path -LiteralPath $unsigned)) {
   throw "Unsigned APK not found: $unsigned"
 }

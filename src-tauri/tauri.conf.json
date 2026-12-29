@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Remote Supple Companion",
-  "mainBinaryName": "Remote Supple Companion",
-  "version": "0.4.14",
+  "productName": "Supple Companion Client",
+  "mainBinaryName": "Supple Companion Client",
+  "version": "0.5.0",
   "identifier": "gg.wowforever.companion.remote",
   "build": {
     "frontendDist": "../web"
@@ -12,7 +12,7 @@
     "appDirectoriesOverride": "./app-data",
     "windows": [
       {
-        "title": "Remote Supple Companion",
+        "title": "Supple Companion Client",
         "width": 1200,
         "height": 860,
         "minWidth": 900,

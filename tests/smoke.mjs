@@ -197,6 +197,22 @@ async function main() {
     assert.equal((await page.locator('.topnav-link[aria-current="page"]').textContent()).trim(), "Settings");
     console.log("ok - Settings page holds character import" + (await page.locator("#remote-url").count() ? " and host connection" : ""));
 
+    // Hide server and remote functions toggle hides Host Connection + Sync controls and persists across pages.
+    await page.locator("#toggle-remote-ui").click();
+    assert.equal(await page.locator("html").getAttribute("data-hide-remote"), "true");
+    assert.equal(await page.locator('[aria-labelledby="remote-h"]').isVisible(), false);
+    assert.equal(await page.locator("#toggle-remote-ui").getAttribute("aria-pressed"), "true");
+    await page.goto(`${base}/index.html`);
+    assert.equal(await page.locator("html").getAttribute("data-hide-remote"), "true");
+    assert.equal(await page.locator("#home-refresh").isVisible(), false);
+    await page.goto(`${base}/settings.html`);
+    assert.equal(await page.locator('[aria-labelledby="remote-h"]').isVisible(), false);
+    await page.locator("#toggle-remote-ui").click();
+    assert.equal(await page.locator("html").getAttribute("data-hide-remote"), null);
+    assert.equal(await page.locator('[aria-labelledby="remote-h"]').isVisible(), true);
+    assert.equal(await page.locator("#toggle-remote-ui").getAttribute("aria-pressed"), "false");
+    console.log("ok - Hide server and remote features toggle hides Host Connection and Sync Now and persists");
+
     // Classic is the default and keeps its warcraftcn styling + fonts.
     await page.goto(`${base}/index.html`);
     await page.waitForSelector("a.char-tile");
@@ -520,13 +536,15 @@ async function main() {
       return {
         factions: groups.map(g => g.dataset.faction),
         names: Object.fromEntries(groups.map(g => [g.dataset.faction, [...g.querySelectorAll(".tile-name")].map(t => t.textContent.trim())])),
-        flat: Boolean(document.querySelector(".page-home .tracked-groups.flat"))
+        flat: Boolean(document.querySelector(".page-home .tracked-groups.flat")),
+        factionGap: groups.length > 1 ? +(groups[1].getBoundingClientRect().top - groups[0].getBoundingClientRect().bottom).toFixed(1) : 0
       };
     });
     assert.deepEqual(homeClassic.factions, ["alliance", "horde"]);
     assert.deepEqual(homeClassic.names.alliance, ["Elowen", "Supple", "Alaric", "Bree"]);
     assert.deepEqual(homeClassic.names.horde, ["Zugzug", "Shootie", "Morn", "Bearness"]);
     assert.equal(homeClassic.flat, false);
+    assert.ok(homeClassic.factionGap >= 15, "faction section gap too small: " + homeClassic.factionGap);
     await homePage.locator('.theme-switch [data-set-theme="modern"]').click();
     await homePage.waitForFunction(() => document.documentElement.dataset.theme === "modern");
     await homePage.waitForTimeout(300);
@@ -535,11 +553,14 @@ async function main() {
       const sections = [...document.querySelectorAll(".page-home main > section")];
       const plaque = document.querySelector(".page-home main > section:first-child .wc-plaque");
       const rightHead = document.querySelector(".page-home .sec-head h2");
-      return { left: box(sections[0]), right: box(sections[1]), plaque: box(plaque), rightHead: box(rightHead) };
+      const modernGroups = [...document.querySelectorAll(".page-home .faction-group")];
+      const factionGap = modernGroups.length > 1 ? +(modernGroups[1].getBoundingClientRect().top - modernGroups[0].getBoundingClientRect().bottom).toFixed(1) : 0;
+      return { left: box(sections[0]), right: box(sections[1]), plaque: box(plaque), rightHead: box(rightHead), factionGap };
     });
     assert.ok(Math.abs(homeModern.left.top - homeModern.right.top) <= 1.5, JSON.stringify(homeModern));
     assert.ok(Math.abs(homeModern.left.bottom - homeModern.right.bottom) <= 1.5, JSON.stringify(homeModern));
     assert.ok(Math.abs(homeModern.plaque.top - homeModern.rightHead.top) <= 1.5, JSON.stringify(homeModern));
+    assert.ok(homeModern.factionGap >= 15, "modern faction section gap too small: " + homeModern.factionGap);
     await homeContext.close();
     console.log("ok - Home groups by faction, sorts by level and aligns both Modern panels");
 

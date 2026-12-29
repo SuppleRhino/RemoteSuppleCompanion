@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Companion Home - Remote Supple Companion</title>
-<meta name="description" content="Home for Remote Supple Companion: jump into your tracked characters, reference pages and planner with shared host data.">
+<title>Companion Home - Supple Companion Client</title>
+<meta name="description" content="Home for Supple Companion Client: jump into your tracked characters, reference pages and planner with shared host data.">
 <link rel="icon" type="image/png" href="assets/brand/companion-icon.png">
 <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/ui.css">
@@ -18,7 +18,7 @@
 <nav class="topnav" aria-label="Primary">
   <div class="topnav-inner">
     <a class="topnav-brand" href="index.html">Supple Companion</a>
-    <a class="sync-pill" id="sync-pill" href="settings.html#remote-h" aria-label="Sync status" hidden></a>
+    <a class="sync-pill" id="sync-pill" href="settings.html#remote-h" aria-label="Sync status" data-remote-feature hidden></a>
     <a class="topnav-link" href="index.html" aria-current="page">Home</a>
     <a class="topnav-link" href="tracked.html">Tracked</a>
     <a class="topnav-link" href="races.html">Races &amp; Factions</a>
@@ -46,8 +46,9 @@
               <span class="stat"><b id="stat-planned">0</b><span>Planned</span></span>
             </div>
             <div class="hero-actions">
+              <button type="button" class="wc-button small" id="home-game-setup-toggle" aria-expanded="false" aria-controls="home-game-setup" hidden><span>Game Setup</span></button>
               <button type="button" class="wc-button small" id="home-pull-all" hidden><span>Pull All from Game</span></button>
-              <button type="button" class="wc-button small" id="home-refresh"><span>Refresh</span></button>
+              <button type="button" class="wc-button small" id="home-refresh" data-remote-feature><span>Refresh</span></button>
               <a class="mini" href="planner.html">New Character</a>
             </div>
           </div>
@@ -63,6 +64,20 @@
     <div class="wc-keep">
       <h2 class="wc-plaque" id="tracked-h">Tracked Characters</h2>
       <div class="tracked-body">
+        <div class="home-game-setup" id="home-game-setup" hidden>
+          <div class="game-setup-row">
+            <div class="game-setup-info">
+              <span class="lbl">WoW Forever folder</span>
+              <span class="game-path" id="home-game-path">Checking...</span>
+            </div>
+            <div class="game-setup-actions">
+              <button type="button" class="mini" id="home-game-choose-folder">Choose Folder</button>
+              <button type="button" class="mini" id="home-game-install-addon">Install Addon</button>
+            </div>
+          </div>
+          <p class="game-hint" id="home-game-setup-msg" role="status" aria-live="polite"></p>
+          <p class="game-hint">After installing, restart WoW Forever, enable <b>Supple Companion Bridge</b> at character select, then log in. Add-on v0.1.4 adds a draggable <b>Save &amp; Reload</b> button that saves gold and progress immediately.</p>
+        </div>
         <div class="roster-bar">
           <p class="rule-note">
             <span><b>Talent points:</b> first point at level 10, then one per level up to 60. Select a character to open their plan.</span>
@@ -119,6 +134,7 @@
 <script src="assets/roster.js"></script>
 <script src="assets/talents.js"></script>
 <script src="assets/gamepull.js"></script>
+<script src="assets/gamesetup.js"></script>
 <script>
 const $ = sel => document.querySelector(sel);
 const REMOTE_BUILD = true;
@@ -231,6 +247,9 @@ async function refreshRoster(){
 
 $("#home-refresh").addEventListener("click", refreshRoster);
 if (gamePullSupported){
+  const setupBtn = $("#home-game-setup-toggle");
+  if (setupBtn) setupBtn.hidden = false;
+  if (window.GameSetup) GameSetup.wire({ invoke: invokeNative, prefix: "home-" });
   const pullAllBtn = $("#home-pull-all");
   if (pullAllBtn){
     pullAllBtn.hidden = false;

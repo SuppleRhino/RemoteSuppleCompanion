@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Settings - Remote Supple Companion</title>
-<meta name="description" content="Host connection, character import and settings for Remote Supple Companion.">
+<title>Settings - Supple Companion Client</title>
+<meta name="description" content="Host connection, character import and settings for Supple Companion Client.">
 <link rel="icon" type="image/png" href="assets/brand/companion-icon.png">
 <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/ui.css">
@@ -18,7 +18,7 @@
 <nav class="topnav" aria-label="Primary">
   <div class="topnav-inner">
     <a class="topnav-brand" href="index.html">Supple Companion</a>
-    <a class="sync-pill" id="sync-pill" href="settings.html#remote-h" aria-label="Sync status" hidden></a>
+    <a class="sync-pill" id="sync-pill" href="settings.html#remote-h" aria-label="Sync status" data-remote-feature hidden></a>
     <a class="topnav-link" href="index.html">Home</a>
     <a class="topnav-link" href="tracked.html">Tracked</a>
     <a class="topnav-link" href="races.html">Races &amp; Factions</a>
@@ -46,7 +46,7 @@
 
 <main class="wrap">
 
-  <section aria-labelledby="remote-h">
+  <section aria-labelledby="remote-h" data-remote-feature>
     <div class="wc-keep">
       <h2 class="wc-plaque" id="remote-h">Host Connection</h2>
       <div class="tracked-body">
@@ -80,6 +80,24 @@
           </div>
           <p class="import-msg" id="remote-status" role="status" aria-live="polite"></p>
           <p class="remote-note" id="remote-state"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="remote-ui-h">
+    <div class="wc-keep">
+      <h2 class="wc-plaque" id="remote-ui-h">Server and Remote Features</h2>
+      <div class="tracked-body">
+        <div class="import-box wc-panel">
+          <div class="import-head">
+            <h3 class="import-title">Hide server and remote functions</h3>
+            <p>Hide the Host Connection card, the sync status pill and the Sync Now button on this device. Game Setup and Pull All from Game stay visible. You can show them again at any time.</p>
+          </div>
+          <div class="import-form">
+            <button type="button" class="mini" id="toggle-remote-ui" aria-pressed="false">Hide server and remote features</button>
+          </div>
+          <p class="import-msg" id="toggle-remote-status" role="status" aria-live="polite"></p>
         </div>
       </div>
     </div>
@@ -405,6 +423,25 @@ function initRemote(){
 }
 
 window.addEventListener("store-error", e => toast(e.detail));
+
+(function initRemoteVisibilityToggle(){
+  const btn = $("#toggle-remote-ui");
+  const msg = $("#toggle-remote-status");
+  if (!btn) return;
+  function paint(){
+    const hidden = !!(window.RemoteVisibility && window.RemoteVisibility.hidden);
+    btn.textContent = hidden ? "Show server and remote features" : "Hide server and remote features";
+    btn.setAttribute("aria-pressed", String(hidden));
+    if (msg) msg.textContent = hidden ? "Server and remote features are hidden on this device. Game Setup and Pull All from Game stay visible." : "";
+  }
+  btn.addEventListener("click", () => {
+    const next = !(window.RemoteVisibility && window.RemoteVisibility.hidden);
+    if (window.setRemoteFeaturesHidden) window.setRemoteFeaturesHidden(next);
+    paint();
+  });
+  window.addEventListener("remotevisibilitychange", paint);
+  paint();
+})();
 
 (async () => {
   try { await AppStore.init(); } catch {}
