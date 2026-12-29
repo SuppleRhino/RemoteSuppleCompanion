@@ -46,6 +46,7 @@
               <span class="stat"><b id="stat-planned">0</b><span>Planned</span></span>
             </div>
             <div class="hero-actions">
+              <button type="button" class="wc-button small" id="home-pull-all" hidden><span>Pull All from Game</span></button>
               <button type="button" class="wc-button small" id="home-refresh"><span>Refresh</span></button>
               <a class="mini" href="planner.html">New Character</a>
             </div>
@@ -70,6 +71,7 @@
             <a class="mini" href="tracked.html">Open Tracked Characters</a>
           </div>
         </div>
+        <p class="rule-note home-pull-msg" id="home-pull-msg" role="status" aria-live="polite" hidden></p>
         <div class="tracked-groups" id="tracked"></div>
       </div>
     </div>
@@ -115,20 +117,91 @@
 <script src="assets/data.js"></script>
 <script src="assets/store.js"></script>
 <script src="assets/roster.js"></script>
+<script src="assets/talents.js"></script>
+<script src="assets/gamepull.js"></script>
 <script>
 const $ = sel => document.querySelector(sel);
 const REMOTE_BUILD = true;
 const refreshText = REMOTE_BUILD ? "Sync Now" : "Refresh";
+const invokeNative = window.__TAURI__?.core?.invoke || window.__TAURI_INTERNALS__?.invoke;
+const gamePullSupported = !!invokeNative && !/Android/i.test(navigator.userAgent || "");
 
 function readCharacters(){ return AppStore.characters(); }
 
 let toastTimer;
-function toast(message){
+function toast(message, ms = 2600){
   const el = $("#status");
   el.textContent = message;
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+}
+
+function formatCopper(copper){
+  const value = Math.max(0, Math.floor(Number(copper) || 0));
+  return `${Math.floor(value / 10000)}g ${Math.floor((value % 10000) / 100)}s ${value % 100}c`;
+}
+
+async function pullAllFromGame(){
+  const btn = $("#home-pull-all");
+  const label = btn ? btn.querySelector("span") : null;
+  const status = $("#home-pull-msg");
+  const setStatus = text => {
+    if (!status) return;
+    status.textContent = text || "";
+    status.hidden = !text;
+  };
+  if (!gamePullSupported || !invokeNative){
+    toast("Pull from Game is available in the desktop app.");
+    return;
+  }
+  const chars = readCharacters().filter(c => c && c.id && String(c.name || "").trim());
+  if (!chars.length){
+    toast("No tracked characters to pull yet.");
+    return;
+  }
+  if (btn) btn.disabled = true;
+  setStatus("");
+  if (label) label.textContent = `Pulling 0/${chars.length}...`;
+  try {
+    const results = await GamePull.pullAll(invokeNative, chars, ({ index, total, character }) => {
+      if (label) label.textContent = `Pulling ${index + 1}/${total}: ${character.name}`;
+    });
+    const patches = new Map();
+    const failures = [];
+    let goldCopper = 0;
+    let goldCount = 0;
+    for (const result of results){
+      if (result.ok){
+        patches.set(result.chr.id, result.patch);
+        if (result.summary && result.summary.currency){
+          goldCopper += result.summary.goldCopper;
+          goldCount += 1;
+        }
+      } else {
+        failures.push(`${result.chr.name}: ${result.error}`);
+      }
+    }
+    if (patches.size){
+      const next = AppStore.characters().map(chr => patches.has(chr.id) ? { ...chr, ...patches.get(chr.id) } : chr);
+      AppStore.writeCharacters(next);
+      await AppStore.flush();
+      renderTracked();
+    }
+    const parts = [`Pulled ${patches.size} of ${chars.length} character${chars.length === 1 ? "" : "s"} from game data.`];
+    if (goldCount) parts.push(`Gold refreshed for ${goldCount}: ${formatCopper(goldCopper)} total.`);
+    if (failures.length) parts.push(`Not updated (${failures.length}): ${failures.slice(0, 2).join("; ")}${failures.length > 2 ? "; ..." : ""}`);
+    const message = parts.join(" ");
+    setStatus(message);
+    toast(message, 7000);
+  } catch (err) {
+    const message = err?.message || String(err);
+    setStatus(message);
+    toast(message, 6000);
+  } finally {
+    if (btn) btn.disabled = false;
+    if (label) label.textContent = "Pull All from Game";
+  }
 }
 
 function renderTracked(){
@@ -157,6 +230,13 @@ async function refreshRoster(){
 }
 
 $("#home-refresh").addEventListener("click", refreshRoster);
+if (gamePullSupported){
+  const pullAllBtn = $("#home-pull-all");
+  if (pullAllBtn){
+    pullAllBtn.hidden = false;
+    pullAllBtn.addEventListener("click", pullAllFromGame);
+  }
+}
 window.addEventListener("store-updated", renderTracked);
 
 (async () => {

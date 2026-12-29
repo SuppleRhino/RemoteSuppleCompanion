@@ -377,7 +377,7 @@ async function main() {
       const pulled = await talentPage.evaluate(charId => {
         const w = JSON.parse(localStorage.getItem("wowforever.store.v1") || "{}");
         const c = w.document.characters.find(x => x.id === charId);
-        return { talents: c.talents, profSkill: c.profSkill, message: document.querySelector("#armory-msg")?.textContent || "", nodes: c.game.talentNodes?.length || 0 };
+        return { talents: c.talents, profSkill: c.profSkill, currency: c.currency, message: document.querySelector("#armory-msg")?.textContent || "", nodes: c.game.talentNodes?.length || 0 };
       }, id);
       const expectedTalents = {};
       for (const tree of expected) {
@@ -385,6 +385,7 @@ async function main() {
       }
       assert.deepEqual(pulled.talents, expectedTalents, `${cls} trees`);
       assert.deepEqual(pulled.profSkill, { mining: 75, blacksmithing: 42, cooking: 30 }, `${cls} professions`);
+      assert.deepEqual(pulled.currency, { gold: 12, silver: 34, copper: 56 }, `${cls} currency`);
       assert.equal(pulled.nodes, 6, `${cls} trait nodes`);
       assert.match(pulled.message, /3 profession levels, 6 talents/);
       assert.doesNotMatch(pulled.message, /none matched|not recognised/);
@@ -392,6 +393,103 @@ async function main() {
     assert.deepEqual(talentErrors, []);
     await talentContext.close();
     console.log("ok - Pull from Game maps traits and professions for all 9 classes");
+
+    // Home "Pull All from Game": pulls every tracked character from the addon snapshots
+    // in one action, updates gold for Alliance and Horde correctly, and keeps existing
+    // currency when a snapshot has no money value.
+    const pullAllContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await pullAllContext.addInitScript(() => {
+      window.__TAURI__ = { core: { invoke: async (cmd, args) => {
+        const readWrapper = () => {
+          const raw = localStorage.getItem("wowforever.store.v1");
+          return raw ? JSON.parse(raw) : { document: { schema: 1, characters: [], tombstones: [] } };
+        };
+        if (cmd === "load_store") {
+          const w = readWrapper();
+          return JSON.stringify({ exists: true, revision: w.revision || 1, updatedAt: new Date().toISOString(), pending: !!w.pending, remote: false, sync: { configured: false, ok: false, conflicts: [] }, document: w.document });
+        }
+        if (cmd === "save_store") {
+          const w = readWrapper();
+          const doc = JSON.parse(args.document);
+          const next = { ...w, exists: true, revision: (Number(w.revision) || 1) + 1, updatedAt: new Date().toISOString(), pending: true, remote: false, sync: { configured: false, ok: false, conflicts: [] }, document: doc };
+          localStorage.setItem("wowforever.store.v1", JSON.stringify(next));
+          return JSON.stringify(next);
+        }
+        if (cmd === "sync_store") {
+          const w = readWrapper();
+          return JSON.stringify({ exists: true, revision: w.revision || 1, updatedAt: w.updatedAt || new Date().toISOString(), pending: false, remote: true, sync: { configured: true, ok: true, message: "Synced with host.", conflicts: [] }, document: w.document });
+        }
+        if (cmd === "pull_game_snapshot") {
+          if (args.name === "Alliance Hero") {
+            return JSON.stringify({ file: "C:\\Test\\WoW\\SuppleCompanionBridge.lua", snapshot: { name: "Alliance Hero", realm: "Normal", level: 30, money: 250000, savedAt: 1798520000, items: [], skills: [{ name: "Mining", rank: 150, maxRank: 300 }], talentNodes: [] } });
+          }
+          if (args.name === "Horde Hero") {
+            return JSON.stringify({ file: "C:\\Test\\WoW\\SuppleCompanionBridge.lua", snapshot: { name: "Horde Hero", realm: "Normal", level: 12, money: 90050, savedAt: 1798520100, items: [], skills: [], talentNodes: [] } });
+          }
+          if (args.name === "No Money") {
+            return JSON.stringify({ file: "C:\\Test\\WoW\\SuppleCompanionBridge.lua", snapshot: { name: "No Money", realm: "Normal", level: 7, savedAt: 1798520200, items: [], skills: [], talentNodes: [] } });
+          }
+          throw new Error("No saved snapshot for " + args.name + ".");
+        }
+        return null;
+      } } };
+    });
+    const pullAllPage = await pullAllContext.newPage();
+    const pullAllErrors = [];
+    pullAllPage.on("pageerror", err => pullAllErrors.push(err.message));
+    const pullAllNow = new Date().toISOString();
+    const mkPullChar = (id, name, faction, level, currency) => ({
+      id, name, faction, race: faction === "horde" ? "orc" : "human", cls: "warrior", role: "dps",
+      professions: ["mining"], status: "created", level, gender: "male", talents: {}, talentPlan: [],
+      profSkill: {}, checklist: [], notes: "", crafting: { items: [], owned: {} }, currency,
+      armory: { region: "us", realm: "Normal" }, updatedAt: pullAllNow
+    });
+    const pullAllWrapper = {
+      exists: true, revision: 1, updatedAt: pullAllNow, pending: false, remote: false,
+      document: {
+        schema: 1,
+        characters: [
+          mkPullChar("pa1", "Alliance Hero", "alliance", 20, { gold: 1, silver: 0, copper: 0 }),
+          mkPullChar("pa2", "Horde Hero", "horde", 10, { gold: 2, silver: 0, copper: 0 }),
+          mkPullChar("pa3", "No Money", "alliance", 5, { gold: 7, silver: 3, copper: 2 }),
+          mkPullChar("pa4", "No Snapshot", "alliance", 4, { gold: 4, silver: 0, copper: 0 })
+        ],
+        tombstones: []
+      }
+    };
+    await pullAllPage.goto(`${base}/index.html`, { waitUntil: "domcontentloaded" });
+    await pullAllPage.evaluate(w => localStorage.setItem("wowforever.store.v1", JSON.stringify(w)), pullAllWrapper);
+    await pullAllPage.goto(`${base}/index.html`, { waitUntil: "networkidle" });
+    await pullAllPage.waitForSelector("#home-pull-all:not([hidden])");
+    assert.equal(await pullAllPage.locator("#home-pull-all span").textContent(), "Pull All from Game");
+    await pullAllPage.locator("#home-pull-all").click();
+    await pullAllPage.waitForFunction(() => {
+      const el = document.querySelector("#home-pull-msg");
+      return el && !el.hidden && /^Pulled /.test(el.textContent || "");
+    }, { timeout: 15000 });
+    const pullAllResult = await pullAllPage.evaluate(() => {
+      const w = JSON.parse(localStorage.getItem("wowforever.store.v1") || "{}");
+      const byName = Object.fromEntries((w.document?.characters || []).map(c => [c.name, c]));
+      return {
+        message: document.querySelector("#home-pull-msg")?.textContent || "",
+        button: document.querySelector("#home-pull-all span")?.textContent || "",
+        alliance: { level: byName["Alliance Hero"]?.level, currency: byName["Alliance Hero"]?.currency, profSkill: byName["Alliance Hero"]?.profSkill },
+        horde: { level: byName["Horde Hero"]?.level, currency: byName["Horde Hero"]?.currency },
+        noMoney: { level: byName["No Money"]?.level, currency: byName["No Money"]?.currency },
+        noSnapshot: { level: byName["No Snapshot"]?.level, currency: byName["No Snapshot"]?.currency }
+      };
+    });
+    assert.match(pullAllResult.message, /Pulled 3 of 4 characters/);
+    assert.match(pullAllResult.message, /Gold refreshed for 2: 34g 0s 50c total/);
+    assert.match(pullAllResult.message, /Not updated \(1\): No Snapshot/);
+    assert.equal(pullAllResult.button, "Pull All from Game");
+    assert.deepEqual(pullAllResult.alliance, { level: 30, currency: { gold: 25, silver: 0, copper: 0 }, profSkill: { mining: 150 } });
+    assert.deepEqual(pullAllResult.horde, { level: 12, currency: { gold: 9, silver: 0, copper: 50 } });
+    assert.deepEqual(pullAllResult.noMoney, { level: 7, currency: { gold: 7, silver: 3, copper: 2 } });
+    assert.deepEqual(pullAllResult.noSnapshot, { level: 4, currency: { gold: 4, silver: 0, copper: 0 } });
+    assert.deepEqual(pullAllErrors, []);
+    await pullAllContext.close();
+    console.log("ok - Home Pull All from Game updates every character and gold by faction");
 
     // Home roster: grouped Alliance/Horde, sorted by level, Modern panels aligned.
     const homeContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
