@@ -29,64 +29,72 @@ function ConvertTo-NonNegativeInt {
     return [int64][Math]::Floor($number)
 }
 
+function Get-LuaBraceDelta {
+    param([string]$Line)
+    $delta = 0
+    $inString = $false
+    $quote = [char]0
+    $escape = $false
+    for ($i = 0; $i -lt $Line.Length; $i++) {
+        $ch = $Line[$i]
+        if ($inString) {
+            if ($escape) { $escape = $false }
+            elseif ($ch -eq '\') { $escape = $true }
+            elseif ($ch -eq $quote) { $inString = $false }
+            continue
+        }
+        if ($ch -eq '"' -or $ch -eq "'") { $inString = $true; $quote = $ch; continue }
+        if ($ch -eq '-' -and ($i + 1) -lt $Line.Length -and $Line[$i + 1] -eq '-') { break }
+        if ($ch -eq '{') { $delta++ }
+        elseif ($ch -eq '}') { $delta-- }
+    }
+    return $delta
+}
+
+# WoW Forever writes SavedVariables with no indentation, so track table depth
+# with a small brace scanner instead of relying on leading whitespace.
+# Depth 1 = inside SuppleCompanionBridgeDB, depth 2 = inside ["characters"],
+# depth 3 = inside one character snapshot (where name/realm/level/money/savedAt live).
 function Read-LuaCharacters {
     param([string]$Path)
     $lines = [System.IO.File]::ReadAllLines($Path)
-    $charsLine = -1
-    $charsIndent = 0
-    for ($i = 0; $i -lt $lines.Length; $i++) {
-        if ($lines[$i] -match '^\s*\["characters"\]\s*=\s*\{') {
-            $charsLine = $i
-            $charsIndent = Get-Indent $lines[$i]
-            break
-        }
-    }
-    if ($charsLine -lt 0) { return @() }
-
     $snapshots = New-Object System.Collections.ArrayList
-    $i = $charsLine + 1
-    while ($i -lt $lines.Length) {
-        $line = $lines[$i]
-        $trim = $line.Trim()
-        $ind = Get-Indent $line
-        if ($trim.Length -gt 0 -and $ind -le $charsIndent) { break }
-        if ($trim -match '^\["(?<key>(?:[^"\\]|\\.)+)"\]\s*=\s*\{\s*$' -and $ind -gt $charsIndent) {
-            $key = $Matches['key']
-            $snapIndent = $ind
-            $block = New-Object System.Collections.ArrayList
-            $j = $i + 1
-            while ($j -lt $lines.Length) {
-                $line2 = $lines[$j]
-                $trim2 = $line2.Trim()
-                $ind2 = Get-Indent $line2
-                if ($trim2.Length -gt 0 -and $ind2 -le $snapIndent) { break }
-                [void]$block.Add($line2)
-                $j++
+    $depth = 0
+    $inCharacters = $false
+    $inSnapshot = $false
+    $currentKey = ""
+    $currentFields = $null
+
+    foreach ($rawLine in $lines) {
+        $line = $rawLine.Trim()
+        if ($line -eq "") { continue }
+        $delta = Get-LuaBraceDelta $line
+
+        if (-not $inCharacters -and $depth -eq 1 -and $line -match '^\["characters"\]\s*=\s*\{') {
+            $inCharacters = $true
+        } elseif ($inCharacters -and -not $inSnapshot -and $depth -eq 2 -and $line -match '^\["(?<key>(?:[^"\\]|\\.)+)"\]\s*=\s*\{\s*$') {
+            $inSnapshot = $true
+            $currentKey = $Matches['key']
+            $currentFields = @{}
+        } elseif ($inSnapshot -and $depth -eq 3 -and $delta -eq 0) {
+            if ($line -match '^\["(?<key>\w+)"\]\s*=\s*(?<val>.+?),\s*$') {
+                $fname = $Matches['key']
+                $fval = $Matches['val'].Trim()
+                if ($fval -match '^"((?:[^"\\]|\\.)*)"$') { $fval = $Matches[1] }
+                if (-not $currentFields.ContainsKey($fname)) { $currentFields[$fname] = $fval }
             }
-            $minIndent = $null
-            foreach ($b in $block) {
-                if ($b.Trim().Length -gt 0) {
-                    $bi = Get-Indent $b
-                    if ($null -eq $minIndent -or $bi -lt $minIndent) { $minIndent = $bi }
-                }
-            }
-            $fields = @{}
-            if ($null -ne $minIndent) {
-                foreach ($b in $block) {
-                    if ($b.Trim().Length -gt 0 -and (Get-Indent $b) -eq $minIndent) {
-                        if ($b -match '^\s*\["(\w+)"\]\s*=\s*(.+?)(,)?\s*$') {
-                            $name = $Matches[1]
-                            $value = $Matches[2].Trim()
-                            if ($value -match '^"((?:[^"\\]|\\.)*)"$') { $value = $Matches[1] }
-                            if (-not $fields.ContainsKey($name)) { $fields[$name] = $value }
-                        }
-                    }
-                }
-            }
-            [void]$snapshots.Add([pscustomobject]@{ Key = $key; Fields = $fields; File = $Path })
-            $i = $j
-        } else {
-            $i++
+        }
+
+        $depth += $delta
+
+        if ($inSnapshot -and $depth -lt 3) {
+            [void]$snapshots.Add([pscustomobject]@{ Key = $currentKey; Fields = $currentFields; File = $Path })
+            $inSnapshot = $false
+            $currentFields = $null
+        }
+        if ($inCharacters -and $depth -lt 2) {
+            $inCharacters = $false
+            break
         }
     }
     return $snapshots
@@ -144,7 +152,11 @@ if ($snapshotFiles.Count -eq 0) {
 Write-Host ""
 Write-Host "Addon snapshots:"
 if ($snapshots.Count -eq 0) {
-    Write-Host "  No character snapshots parsed."
+    Write-Host "  No character snapshots parsed." -ForegroundColor Yellow
+    if ($snapshotFiles.Count -gt 0) {
+        Write-Host "  First lines of $($snapshotFiles[0].FullName):" -ForegroundColor DarkGray
+        Get-Content -LiteralPath $snapshotFiles[0].FullName -TotalCount 25 | ForEach-Object { Write-Host ("    " + $_) -ForegroundColor DarkGray }
+    }
 } else {
     foreach ($snap in $snapshots) {
         $f = $snap.Fields
