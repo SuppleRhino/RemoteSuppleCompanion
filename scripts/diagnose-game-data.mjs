@@ -83,6 +83,7 @@ function readExpectedCharacters(appDataDir) {
             realm: chr?.armory?.realm || "",
             status: chr?.status || "",
             level: chr?.level ?? "",
+            currency: chr?.currency || null,
             professions: Array.isArray(chr?.professions) ? chr.professions : []
           }))
         };
@@ -316,6 +317,33 @@ function findSnapshotFiles(root) {
   return found;
 }
 
+function snapshotMoney(snap) {
+  const nonNegative = value => {
+    if (value === null || value === undefined || value === "") return null;
+    const number = typeof value === "number" ? value : Number(String(value).trim());
+    return Number.isFinite(number) && number >= 0 ? Math.floor(number) : null;
+  };
+  const fromCopper = copper => ({ gold: Math.floor(copper / 10000), silver: Math.floor((copper % 10000) / 100), copper: copper % 100 });
+  if (!snap || typeof snap !== "object") return { moneyRaw: null, moneyCopper: null, currency: null, moneySource: "missing" };
+  const money = nonNegative(snap.money);
+  if (money !== null) return { moneyRaw: snap.money, moneyCopper: money, currency: fromCopper(money), moneySource: "money" };
+  const cur = snap.currency;
+  if (cur && typeof cur === "object") {
+    const gold = nonNegative(cur.gold);
+    const silver = nonNegative(cur.silver);
+    const copper = nonNegative(cur.copper);
+    if (gold !== null || silver !== null || copper !== null) {
+      const total = (gold || 0) * 10000 + (silver || 0) * 100 + (copper || 0);
+      return { moneyRaw: snap.money ?? null, moneyCopper: total, currency: fromCopper(total), moneySource: "currency" };
+    }
+  }
+  return { moneyRaw: snap.money ?? null, moneyCopper: null, currency: null, moneySource: "missing" };
+}
+
+function fmtGold(currency) {
+  return currency ? `${currency.gold}g ${currency.silver}s ${currency.copper}c` : "MISSING";
+}
+
 function parseSnapshots(file) {
   const parsed = parseLuaDocument(readText(file));
   const db = parsed[ADDON_DB];
@@ -332,6 +360,7 @@ function parseSnapshots(file) {
     const talentNodeSummary = Array.isArray(snap.talentNodes)
       ? snap.talentNodes.filter(item => item && item.name).map(item => `${item.name} ${item.rank ?? "?"}${item.maxRank ? `/${item.maxRank}` : ""}`)
       : [];
+    const money = snapshotMoney(snap);
     rows.push({
       key,
       name: String(snap.name || ""),
@@ -339,6 +368,10 @@ function parseSnapshots(file) {
       realm: String(snap.realm || ""),
       level: Number(snap.level) || 0,
       savedAt: Number(snap.savedAt) || 0,
+      moneyRaw: money.moneyRaw === undefined ? null : money.moneyRaw,
+      moneyCopper: money.moneyCopper,
+      currency: money.currency,
+      moneySource: money.moneySource,
       itemStacks: Array.isArray(snap.items) ? snap.items.length : 0,
       skills: skillSummary.length,
       skillSummary,
@@ -475,7 +508,7 @@ if (wowRoot) {
     for (const expected of expectedInfo.characters) {
       const best = matchSnapshot(report.snapshots, expected);
       report.matching.push({
-        expected: { name: expected.name, realm: expected.realm, status: expected.status, level: expected.level },
+        expected: { name: expected.name, realm: expected.realm, status: expected.status, level: expected.level, currency: expected.currency },
         matched: best ? {
           file: best.snapshot.file,
           key: best.snapshot.key,
@@ -483,6 +516,10 @@ if (wowRoot) {
           realm: best.snapshot.realm,
           level: best.snapshot.level,
           savedAt: best.snapshot.savedAt,
+          moneyRaw: best.snapshot.moneyRaw,
+          moneyCopper: best.snapshot.moneyCopper,
+          currency: best.snapshot.currency,
+          moneySource: best.snapshot.moneySource,
           score: best.score,
           nameRank: best.nameRank
         } : null
@@ -509,6 +546,20 @@ if (wowRoot) {
   } else if (report.matching.length) {
     const missing = report.matching.filter(row => !row.matched).map(row => row.expected.name);
     report.findings.push(`Addon snapshots were found, but no snapshot matched: ${missing.join(", ")}. Check the character name spelling, or that the character has logged in with Supple Companion Bridge enabled.`);
+  }
+  if (report.matching.length) {
+    const noMoney = report.matching.filter(row => row.matched && row.matched.moneySource === "missing").map(row => row.expected.name);
+    const zeroMoney = report.matching.filter(row => row.matched && row.matched.moneyCopper === 0).map(row => row.expected.name);
+    const positive = report.matching.filter(row => row.matched && row.matched.moneyCopper > 0).length;
+    if (noMoney.length) {
+      report.findings.push(`Snapshots have no money value (missing field) for: ${noMoney.join(", ")}. The addon did not capture gold for those characters yet. Log into each one with Supple Companion Bridge enabled, run /reload or log out, then pull again.`);
+    }
+    if (zeroMoney.length) {
+      report.findings.push(`The addon saved money = 0 for: ${zeroMoney.join(", ")}. If those characters have gold, check in game with /run print(GetMoney()) after logging into one of them. If that prints 0 or errors, the addon's GetMoney() call is returning no value on WoW Forever; if it prints a number, the snapshot is stale (saved before that session) or the wrong snapshot matched.`);
+    }
+    if (positive > 0 && (noMoney.length || zeroMoney.length)) {
+      report.findings.push(`Gold is present for ${positive} of ${report.matching.filter(row => row.matched).length} matched characters; the rest are missing or zero in the addon snapshot itself.`);
+    }
   }
 } else {
   report.findings.push("No WoW Forever folder was found. Pass --wow \"C:\\Program Files (x86)\\World of Warcraft\" (or the _forever_ folder).");
@@ -578,7 +629,10 @@ if (wowRoot) {
       line(`  ${entry.error ? "ERROR" : "OK"}  ${entry.file}${entry.error ? "  ->  " + entry.error : `  (${entry.snapshots} snapshot(s))`}`);
     }
     for (const snap of report.snapshots) {
-      line(`  - key="${snap.key}" name="${snap.name}"${snap.firstName ? ` firstName="${snap.firstName}"` : ""} realm="${snap.realm}" level=${snap.level} savedAt=${snap.savedAt ? fmtTime(snap.savedAt * 1000) : "unknown"} (${snap.itemStacks} item stacks, ${snap.skills} skills, ${snap.talentTabs} talent tabs, ${snap.talentNodes} trait talents)`);
+      const moneyNote = snap.moneySource === "missing"
+        ? "gold=MISSING"
+        : `gold=${fmtGold(snap.currency)} (money=${JSON.stringify(snap.moneyRaw)}, copper=${snap.moneyCopper}, source=${snap.moneySource})`;
+      line(`  - key="${snap.key}" name="${snap.name}"${snap.firstName ? ` firstName="${snap.firstName}"` : ""} realm="${snap.realm}" level=${snap.level} savedAt=${snap.savedAt ? fmtTime(snap.savedAt * 1000) : "unknown"} ${moneyNote} (${snap.itemStacks} item stacks, ${snap.skills} skills, ${snap.talentTabs} talent tabs, ${snap.talentNodes} trait talents)`);
       if (snap.skillSummary.length) line(`      skills: ${snap.skillSummary.join(", ")}`);
       if (snap.talentNodeSummary.length) line(`      talents: ${snap.talentNodeSummary.join(", ")}`);
     }
@@ -588,7 +642,7 @@ if (wowRoot) {
     line("Expected vs saved snapshots:");
     for (const row of report.matching) {
       if (row.matched) {
-        line(`  MATCH  ${row.expected.name}${row.expected.realm ? ` [${row.expected.realm}]` : ""}  ->  "${row.matched.name}" [${row.matched.realm}] (${row.matched.nameRank === 2 ? "full name" : "first name only"}, Lv ${row.matched.level}, saved ${row.matched.savedAt ? fmtTime(row.matched.savedAt * 1000) : "unknown"})`);
+        line(`  MATCH  ${row.expected.name}${row.expected.realm ? ` [${row.expected.realm}]` : ""}  ->  "${row.matched.name}" [${row.matched.realm}] (${row.matched.nameRank === 2 ? "full name" : "first name only"}, Lv ${row.matched.level}, saved ${row.matched.savedAt ? fmtTime(row.matched.savedAt * 1000) : "unknown"}, addon gold=${fmtGold(row.matched.currency)}, companion gold=${fmtGold(row.expected.currency)})`);
       } else {
         line(`  NO MATCH  ${row.expected.name}${row.expected.realm ? ` [${row.expected.realm}]` : ""}  ->  no snapshot with that first name`);
       }
