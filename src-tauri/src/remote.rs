@@ -513,52 +513,92 @@ fn merge_documents_at(
     base: Option<&Value>,
     now: DateTime<Utc>,
 ) -> (Value, Vec<MergeConflict>) {
-    let mut order: Vec<String> = Vec::new();
-    let mut chars: HashMap<String, (String, Value)> = HashMap::new();
-    let mut tombs: HashMap<String, (String, Value)> = HashMap::new();
+    let base_chars = base.map(|doc| document_map(doc, "characters"));
+    let base_tombs = base.map(|doc| document_map(doc, "tombstones"));
+    let local_chars = document_map(local, "characters");
+    let local_tombs = document_map(local, "tombstones");
+    let remote_chars = document_map(remote, "characters");
+    let remote_tombs = document_map(remote, "tombstones");
 
-    for doc in [local, remote] {
-        if let Some(list) = doc.get("characters").and_then(Value::as_array) {
-            for item in list {
-                let Some(id) = item.get("id").and_then(Value::as_str) else {
-                    continue;
-                };
-                let ts = item_timestamp(item);
-                match chars.get(id) {
-                    Some((old_ts, old_value)) => {
-                        if should_replace(old_ts, old_value, &ts, item) {
-                            chars.insert(id.to_string(), (ts, item.clone()));
+    // Three-way pick for one id. `base` is None when there is no base document
+    // (older caches), Some(None) when the base exists but had no entry, and
+    // Some(Some(value)) when the base had an entry.
+    let pick = |local_v: Option<&Value>, remote_v: Option<&Value>, base_v: Option<Option<&Value>>| -> Option<Value> {
+        let pick_newer = |l: &Value, r: &Value| {
+            let l_ts = item_timestamp(l);
+            let r_ts = item_timestamp(r);
+            if should_replace(&l_ts, l, &r_ts, r) { r.clone() } else { l.clone() }
+        };
+        match base_v {
+            None => match (local_v, remote_v) {
+                (Some(l), Some(r)) => Some(pick_newer(l, r)),
+                (Some(l), None) => Some(l.clone()),
+                (None, Some(r)) => Some(r.clone()),
+                (None, None) => None,
+            },
+            Some(base_value) => {
+                let local_changed = local_v != base_value;
+                let remote_changed = remote_v != base_value;
+                match (local_changed, remote_changed) {
+                    (false, false) => base_value.cloned(),
+                    (true, false) => local_v.cloned(),
+                    (false, true) => remote_v.cloned(),
+                    (true, true) => {
+                        if local_v == remote_v {
+                            return local_v.cloned();
                         }
-                    }
-                    None => {
-                        order.push(id.to_string());
-                        chars.insert(id.to_string(), (ts, item.clone()));
+                        match (local_v, remote_v) {
+                            (Some(l), Some(r)) => Some(pick_newer(l, r)),
+                            (Some(l), None) => Some(l.clone()),
+                            (None, Some(r)) => Some(r.clone()),
+                            (None, None) => None,
+                        }
                     }
                 }
             }
         }
-        if let Some(list) = doc.get("tombstones").and_then(Value::as_array) {
+    };
+
+    let mut order: Vec<String> = Vec::new();
+    let mut push_id = |id: &str, order: &mut Vec<String>| {
+        if !order.iter().any(|existing| existing == id) {
+            order.push(id.to_string());
+        }
+    };
+    for doc in [local, remote] {
+        if let Some(list) = doc.get("characters").and_then(Value::as_array) {
             for item in list {
-                let Some(id) = item.get("id").and_then(Value::as_str) else {
-                    continue;
-                };
-                let ts = item_timestamp(item);
-                match tombs.get(id) {
-                    Some((old_ts, old_value)) => {
-                        if should_replace(old_ts, old_value, &ts, item) {
-                            tombs.insert(id.to_string(), (ts, item.clone()));
-                        }
-                    }
-                    None => {
-                        tombs.insert(id.to_string(), (ts, item.clone()));
-                    }
+                if let Some(id) = item.get("id").and_then(Value::as_str) {
+                    push_id(id, &mut order);
                 }
             }
         }
     }
+    for id in local_tombs
+        .keys()
+        .chain(remote_tombs.keys())
+        .chain(base_tombs.iter().flat_map(|m| m.keys()))
+        .chain(base_chars.iter().flat_map(|m| m.keys()))
+    {
+        push_id(id, &mut order);
+    }
+
+    let mut chars: HashMap<String, (String, Value)> = HashMap::new();
+    let mut tombs: HashMap<String, (String, Value)> = HashMap::new();
+    let mut tomb_ids: Vec<String> = Vec::new();
+    for id in &order {
+        let base_c = base_chars.as_ref().map(|m| m.get(id));
+        let base_t = base_tombs.as_ref().map(|m| m.get(id));
+        if let Some(chosen) = pick(local_chars.get(id), remote_chars.get(id), base_c) {
+            chars.insert(id.clone(), (item_timestamp(&chosen), chosen));
+        }
+        if let Some(chosen) = pick(local_tombs.get(id), remote_tombs.get(id), base_t) {
+            tombs.insert(id.clone(), (item_timestamp(&chosen), chosen));
+            tomb_ids.push(id.clone());
+        }
+    }
 
     let mut characters = Vec::new();
-    let mut live_ids: HashMap<String, bool> = HashMap::new();
     for id in &order {
         let Some((char_ts, char_value)) = chars.get(id) else {
             continue;
@@ -568,18 +608,21 @@ fn merge_documents_at(
                 continue;
             }
         }
-        live_ids.insert(id.clone(), true);
         characters.push(char_value.clone());
     }
 
+    tomb_ids.sort();
+    tomb_ids.dedup();
     let mut tombstones = Vec::new();
-    for (id, (tomb_ts, tomb_value)) in &tombs {
+    for id in &tomb_ids {
+        let Some((tomb_ts, tomb_value)) = tombs.get(id) else {
+            continue;
+        };
         if let Some((char_ts, _)) = chars.get(id) {
             if char_ts > tomb_ts {
                 continue;
             }
         }
-        let _ = live_ids.get(id);
         tombstones.push(tomb_value.clone());
     }
     prune_tombstones(&mut tombstones, now);
@@ -614,6 +657,18 @@ fn document_has_data(doc: &Value) -> bool {
         .map(|items| !items.is_empty())
         .unwrap_or(false);
     has_chars || has_tombs
+}
+
+fn local_differs_from_base(cache: &CacheFile) -> bool {
+    match (&cache.document, &cache.base_document) {
+        (Some(doc), Some(base)) => {
+            let doc = normalize_document(Some(doc.clone())).unwrap_or_else(|_| empty_document());
+            let base = normalize_document(Some(base.clone())).unwrap_or_else(|_| empty_document());
+            doc != base
+        }
+        (Some(_), None) => true,
+        _ => false,
+    }
 }
 
 fn friendly_reqwest_error(err: &reqwest::Error) -> String {
@@ -652,10 +707,10 @@ pub async fn save_store(
     Ok(response_payload(cache, configured, false, "Saved locally."))
 }
 
-#[tauri::command]
-pub async fn sync_store(
+async fn sync_store_inner(
     app: tauri::AppHandle,
     state: State<'_, RemoteState>,
+    force_push: bool,
 ) -> Result<String, String> {
     let _guard = state.lock.lock().await;
     let path = cache_path(&app)?;
@@ -670,6 +725,12 @@ pub async fn sync_store(
             return Ok(response_payload(cache, false, false, &err));
         }
     };
+
+    // Treat local edits as pending even if the flag was lost, and let the
+    // explicit Save to Host action push the local document unconditionally.
+    if local_differs_from_base(&cache) || (force_push && cache.document.is_some()) {
+        cache.pending = true;
+    }
 
     let client = match build_client(2000, 8) {
         Ok(client) => client,
@@ -710,11 +771,12 @@ pub async fn sync_store(
                     cache.last_synced_at = Some(now_iso());
                     cache.last_sync_error = None;
                     write_cache_atomic(&path, &cache)?;
+                    let message = if force_push { "Saved to host." } else { "Synced with host." };
                     return Ok(response_payload_with_conflicts(
                         cache,
                         true,
                         true,
-                        "Synced with host.",
+                        message,
                         &conflicts,
                     ));
                 }
@@ -779,6 +841,22 @@ pub async fn sync_store(
     cache.last_sync_error = Some(message.to_string());
     let _ = write_cache_atomic(&path, &cache);
     Ok(response_payload(cache, true, false, message))
+}
+
+#[tauri::command]
+pub async fn sync_store(
+    app: tauri::AppHandle,
+    state: State<'_, RemoteState>,
+) -> Result<String, String> {
+    sync_store_inner(app, state, false).await
+}
+
+#[tauri::command]
+pub async fn push_store(
+    app: tauri::AppHandle,
+    state: State<'_, RemoteState>,
+) -> Result<String, String> {
+    sync_store_inner(app, state, true).await
 }
 
 #[tauri::command]
@@ -1103,6 +1181,95 @@ mod tests {
         let tombs = merged["tombstones"].as_array().unwrap();
         assert_eq!(tombs.len(), 1);
         assert_eq!(tombs[0]["id"], "recent");
+    }
+
+    #[test]
+    fn merge_keeps_local_change_when_remote_unchanged_even_with_older_clock() {
+        let base = json!({
+            "schema": 1,
+            "characters": [
+                { "id": "a", "name": "Hero", "notes": "base", "updatedAt": "2026-12-24T10:00:00.000Z" }
+            ],
+            "tombstones": []
+        });
+        let local = json!({
+            "schema": 1,
+            "characters": [
+                { "id": "a", "name": "Hero", "notes": "local edit", "updatedAt": "2026-12-23T09:00:00.000Z" }
+            ],
+            "tombstones": []
+        });
+        let (merged, conflicts) = merge_documents_at(&local, &base, Some(&base), fixed_now());
+        assert!(conflicts.is_empty());
+        assert_eq!(merged["characters"][0]["notes"], "local edit");
+
+        let (merged, conflicts) = merge_documents_at(&base, &local, Some(&base), fixed_now());
+        assert!(conflicts.is_empty());
+        assert_eq!(merged["characters"][0]["notes"], "local edit");
+    }
+
+    #[test]
+    fn merge_applies_local_delete_even_with_older_clock() {
+        let base = json!({
+            "schema": 1,
+            "characters": [
+                { "id": "a", "name": "Hero", "updatedAt": "2026-12-24T10:00:00.000Z" }
+            ],
+            "tombstones": []
+        });
+        let local = json!({
+            "schema": 1,
+            "characters": [],
+            "tombstones": [
+                { "id": "a", "updatedAt": "2026-12-23T09:00:00.000Z" }
+            ]
+        });
+        let (merged, conflicts) = merge_documents_at(&local, &base, Some(&base), fixed_now());
+        assert!(conflicts.is_empty());
+        assert_eq!(merged["characters"].as_array().unwrap().len(), 0);
+        assert_eq!(merged["tombstones"].as_array().unwrap().len(), 1);
+
+        let (merged, conflicts) = merge_documents_at(&local, &local, Some(&base), fixed_now());
+        assert!(conflicts.is_empty());
+        assert_eq!(merged["characters"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn merge_syncs_recreated_character_over_tombstone() {
+        let base = json!({
+            "schema": 1,
+            "characters": [],
+            "tombstones": [
+                { "id": "a", "updatedAt": "2026-12-24T10:00:00.000Z" }
+            ]
+        });
+        let local = json!({
+            "schema": 1,
+            "characters": [
+                { "id": "a", "name": "Hero", "updatedAt": "2026-12-23T09:00:00.000Z" }
+            ],
+            "tombstones": []
+        });
+        let (merged, conflicts) = merge_documents_at(&local, &base, Some(&base), fixed_now());
+        assert!(conflicts.is_empty());
+        assert_eq!(merged["characters"].as_array().unwrap().len(), 1);
+        assert_eq!(merged["characters"][0]["name"], "Hero");
+    }
+
+    #[test]
+    fn local_differs_from_base_detects_unsynced_changes() {
+        let doc = json!({ "schema": 1, "characters": [{ "id": "a", "name": "Local" }], "tombstones": [] });
+        let base = json!({ "schema": 1, "characters": [{ "id": "a", "name": "Base" }], "tombstones": [] });
+        let mut cache = CacheFile::default();
+        assert!(!local_differs_from_base(&cache));
+        cache.document = Some(doc.clone());
+        assert!(local_differs_from_base(&cache));
+        cache.base_document = Some(base);
+        assert!(local_differs_from_base(&cache));
+        cache.base_document = Some(doc.clone());
+        assert!(!local_differs_from_base(&cache));
+        cache.document = None;
+        assert!(!local_differs_from_base(&cache));
     }
 
     #[test]

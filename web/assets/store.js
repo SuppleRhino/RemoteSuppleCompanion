@@ -27,6 +27,7 @@
   let saveQueue = Promise.resolve();
   let localGeneration = 0;
   let syncPromise = null;
+  let pushPromise = null;
   let syncTimer = null;
   let saveError = "";
   let dismissedConflictKey = "";
@@ -273,6 +274,45 @@
     return syncPromise;
   }
 
+  async function runPush(){
+    if (!inTauri || !remoteAvailable){
+      const current = getMeta();
+      return { ok: false, message: "Remote host sync is not available in this build.", changed: false, meta: current };
+    }
+    await saveQueue.catch(() => {});
+    const generation = localGeneration;
+    const before = JSON.stringify(doc);
+    const res = parsePayload(await invoke("push_store"));
+    applyMeta(res);
+    let changed = false;
+    if (localGeneration === generation && res.document !== undefined){
+      doc = normalizeDoc(res.document);
+      changed = before !== JSON.stringify(doc);
+    }
+    if (res.sync && res.sync.ok){
+      saveError = "";
+      pending = false;
+    }
+    renderSyncStatus();
+    emit("store-sync", { sync: syncInfo, changed });
+    if (changed) emit("store-updated", { detail: { changed: true } });
+    return {
+      ok: !!(res.sync && res.sync.ok),
+      message: res.sync?.message || "",
+      changed,
+      meta: getMeta()
+    };
+  }
+
+  async function pushNow(){
+    if (syncPromise) {
+      try { await syncPromise; } catch {}
+    }
+    if (pushPromise) return pushPromise;
+    pushPromise = runPush().finally(() => { pushPromise = null; });
+    return pushPromise;
+  }
+
   function getMeta(){
     return {
       inTauri,
@@ -501,6 +541,7 @@
     writeCharacters,
     flush,
     syncNow,
+    pushNow,
     getMeta,
     remote: {
       getConfig: remoteGetConfig,

@@ -67,6 +67,7 @@
             <button type="button" class="mini" id="remote-test">Test Connection</button>
             <button type="button" class="wc-button small" id="remote-save"><span>Save and Sync</span></button>
             <button type="button" class="mini" id="remote-sync">Sync Now</button>
+            <button type="button" class="mini" id="remote-push">Save to Host</button>
           </div>
           <div class="remote-import">
             <span class="remote-import-label">Set up the host from an existing app-data folder</span>
@@ -264,6 +265,7 @@ function initRemote(){
   const testBtn = $("#remote-test");
   const saveBtn = $("#remote-save");
   const syncBtn = $("#remote-sync");
+  const pushBtn = $("#remote-push");
   const importFile = $("#remote-import-file");
   const importPick = $("#remote-import-pick");
   const importBtn = $("#remote-import-btn");
@@ -333,6 +335,18 @@ function initRemote(){
       setMsg(res.ok ? (res.message || "Synced with host.") : (res.message || "Host unavailable. Changes stay in the local cache."), !!res.ok);
     } finally {
       syncBtn.disabled = false;
+    }
+  });
+
+  pushBtn.addEventListener("click", async () => {
+    pushBtn.disabled = true;
+    setMsg("Saving to host...", false);
+    try {
+      const res = await AppStore.pushNow();
+      renderState();
+      setMsg(res.ok ? (res.message || "Saved to host.") : (res.message || "Host unavailable. Changes stay in the local cache."), !!res.ok);
+    } finally {
+      pushBtn.disabled = false;
     }
   });
 

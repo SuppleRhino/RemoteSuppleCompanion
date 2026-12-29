@@ -197,6 +197,7 @@ pub fn run() {
             remote::load_store,
             remote::save_store,
             remote::sync_store,
+            remote::push_store,
             remote::remote_import_app_data,
             remote::remote_get_config,
             remote::remote_set_config,
