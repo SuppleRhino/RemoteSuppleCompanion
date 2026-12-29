@@ -51,6 +51,7 @@ jobs:
           workspaces: src-tauri -> target
           key: android
       - run: npm ci
+      - uses: android-actions/setup-android@v3
       - name: Install Android build tools
         run: |
           yes | sdkmanager --licenses > /dev/null || true
