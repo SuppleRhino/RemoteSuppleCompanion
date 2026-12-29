@@ -276,9 +276,14 @@
 .armory-text{font-size:12.5px;line-height:1.4;color:#b9c1cc}
 .armory-controls{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;flex:none}
 .armory-fields{display:flex;align-items:flex-end;gap:10px}
+.armory-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex:none}
 .armory-bar .mini{flex:none}
 .armory-msg{flex-basis:100%;margin:0;font-size:12.5px;line-height:1.45;color:#ffb3b3}
+.armory-msg.ok{color:var(--ok)}
 .armory-msg:empty{display:none}
+.game-hint{flex-basis:100%;margin:0;font-size:12px;line-height:1.45;color:var(--muted)}
+.game-hint:empty{display:none}
+.game-hint code{font-family:Consolas,"Courier New",monospace;color:#f0d878;font-size:.95em}
 
 /* ============================================================
    SHELL
@@ -1307,6 +1312,8 @@ const raceById    = id => RACES.find(r => r.id === id);
 const classById   = id => CLASSES.find(c => c.id === id);
 const profById    = id => PROFESSIONS.find(p => p.id === id);
 const roleById    = id => ROLES.find(r => r.id === id);
+const invokeNative = window.__TAURI__?.core?.invoke || window.__TAURI_INTERNALS__?.invoke;
+const gamePullSupported = !/Android/i.test(navigator.userAgent || "");
 
 const SECONDARY_PROFS = [
   { id: "cooking",  name: "Cooking",  kind: "Secondary" },
@@ -1456,8 +1463,12 @@ function initPlan(){
             <span class="armory-badge ${origin === "import" ? "imported" : "synced"}">${origin === "import" ? "Imported" : "Synced"}</span>
             <span class="armory-text">WoW Forever Data · ${esc(realm)} · ${esc(region)} · last refreshed ${esc(fmtWhen(chr.armory.refreshedAt))}</span>
           </div>
-          <button type="button" class="mini" id="armory-refresh">Refresh Character</button>
+          <div class="armory-actions">
+            ${gamePullSupported ? '<button type="button" class="mini" id="game-pull">Pull from Game</button>' : ""}
+            <button type="button" class="mini" id="armory-refresh">Refresh Character</button>
+          </div>
           <p class="armory-msg" id="armory-msg" role="status" aria-live="polite"></p>
+          <p class="game-hint" id="game-hint">${gamePullSupported ? "Game data saves when WoW reloads or logs out. Run <code>/reload</code> in game, then Pull from Game." : ""}</p>
         </div>`;
     }
 
@@ -1485,9 +1496,13 @@ function initPlan(){
               <span class="lvl-wrap"><select class="lvl" id="sync-realm">${realmOpts}</select></span>
             </div>
           </div>
-          <button type="button" class="mini" id="armory-refresh">Refresh Character</button>
+          <div class="armory-actions">
+            ${gamePullSupported ? '<button type="button" class="mini" id="game-pull">Pull from Game</button>' : ""}
+            <button type="button" class="mini" id="armory-refresh">Refresh Character</button>
+          </div>
         </div>
         <p class="armory-msg" id="armory-msg" role="status" aria-live="polite"></p>
+        <p class="game-hint" id="game-hint">${gamePullSupported ? "Game data saves when WoW reloads or logs out. Run <code>/reload</code> in game, then Pull from Game." : ""}</p>
       </div>`;
   }
 
@@ -1506,7 +1521,10 @@ function initPlan(){
       btn.disabled = true;
       btn.textContent = "Refreshing...";
     }
-    if (msg) msg.textContent = "";
+    if (msg){
+      msg.textContent = "";
+      msg.classList.remove("ok");
+    }
 
     try {
       const res = await ARMORY.refreshCharacter(chr, { region, realm });
@@ -1524,6 +1542,122 @@ function initPlan(){
       const m = $("#armory-msg");
       if (m) m.textContent = err.message || String(err);
       toast(err.message || "Could not refresh character.");
+    }
+  }
+
+  function formatGameSaved(ts){
+    if (!ts) return "unknown time";
+    const d = new Date(Number(ts) * 1000);
+    if (isNaN(d.getTime())) return "unknown time";
+    return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  }
+
+  function setGameMessage(text, ok){
+    const msg = $("#armory-msg");
+    if (!msg) return;
+    msg.textContent = text;
+    msg.classList.toggle("ok", !!ok);
+  }
+
+  async function pullFromGame(){
+    const btn = $("#game-pull");
+    if (!invokeNative){
+      const message = "Pull from Game is available in the desktop app.";
+      setGameMessage(message, false);
+      toast(message);
+      return;
+    }
+    const label = btn ? btn.textContent : "";
+    if (btn){
+      btn.disabled = true;
+      btn.textContent = "Pulling...";
+    }
+    setGameMessage("", false);
+    try {
+      const raw = await invokeNative("pull_game_snapshot", {
+        name: chr.name || "",
+        realm: chr.armory?.realm || null
+      });
+      const res = typeof raw === "string" ? JSON.parse(raw) : raw;
+      const snap = res.snapshot || {};
+      const patch = {};
+      const level = Number(snap.level);
+      if (Number.isFinite(level) && level > 0){
+        patch.status = "created";
+        patch.level = clampLevel(level);
+      }
+      const money = Number(snap.money);
+      if (Number.isFinite(money) && money >= 0){
+        const copper = Math.floor(money);
+        patch.currency = {
+          gold: Math.floor(copper / 10000),
+          silver: Math.floor((copper % 10000) / 100),
+          copper: copper % 100
+        };
+      }
+      const skills = Array.isArray(snap.skills) ? snap.skills : [];
+      if (skills.length){
+        const profSkill = { ...(chr.profSkill || {}) };
+        const known = [...PROFESSIONS, ...SECONDARY_PROFS];
+        skills.forEach(skill => {
+          const name = String(skill?.name || "").trim().toLowerCase();
+          const match = known.find(p => p.name.toLowerCase() === name);
+          if (match && Number.isFinite(Number(skill.rank))){
+            profSkill[match.id] = clampSkill(skill.rank);
+          }
+        });
+        patch.profSkill = profSkill;
+      }
+      const items = Array.isArray(snap.items) ? snap.items : [];
+      const itemCounts = new Map();
+      items.forEach(item => {
+        const key = String(item?.name || "").trim().toLowerCase().replace(/\s+/g, " ");
+        const count = Number(item?.count);
+        if (key && Number.isFinite(count) && count > 0){
+          itemCounts.set(key, (itemCounts.get(key) || 0) + count);
+        }
+      });
+      if (chr.crafting?.items?.length && itemCounts.size){
+        const owned = { ...(chr.crafting.owned || {}) };
+        chr.crafting.items.forEach(item => {
+          item.materials.forEach(m => {
+            const key = String(m.name || "").trim().toLowerCase().replace(/\s+/g, " ");
+            if (key && itemCounts.has(key)) owned[key] = itemCounts.get(key);
+          });
+        });
+        patch.crafting = { ...chr.crafting, owned };
+      }
+      patch.game = {
+        pulledAt: new Date().toISOString(),
+        savedAt: Number(snap.savedAt) || null,
+        file: res.file || "",
+        name: snap.name || chr.name,
+        realm: snap.realm || "",
+        level: Number.isFinite(level) ? level : null,
+        money: Number.isFinite(money) ? money : 0,
+        items,
+        skills
+      };
+      persist(patch);
+      renderHeader();
+      renderProfessions();
+      renderCrafting();
+      const savedLabel = formatGameSaved(patch.game.savedAt);
+      const coin = patch.currency
+        ? `${patch.currency.gold}g ${patch.currency.silver}s ${patch.currency.copper}c`
+        : "game data";
+      const message = `Pulled ${coin} and ${items.length} item stack${items.length === 1 ? "" : "s"} from game data saved ${savedLabel}. Run /reload or log out in WoW and pull again if this is not current.`;
+      setGameMessage(message, true);
+      toast("Pulled current character data from the game save.");
+    } catch (err) {
+      const message = err?.message || String(err);
+      setGameMessage(message, false);
+      toast(message);
+    } finally {
+      if (btn){
+        btn.disabled = false;
+        btn.textContent = label;
+      }
     }
   }
 
@@ -1635,6 +1769,8 @@ function initPlan(){
 
     const refreshBtn = $("#armory-refresh");
     if (refreshBtn) refreshBtn.addEventListener("click", refreshFromArmory);
+    const gamePullBtn = $("#game-pull");
+    if (gamePullBtn) gamePullBtn.addEventListener("click", pullFromGame);
   }
 
   /* ============================================================

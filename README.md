@@ -101,6 +101,16 @@ cargo build --release
 
 The build writes `src-tauri/target/release/remote-supple-companion.exe`. Copy or rename that file to `Remote Supple Companion.exe`. The `dist/` folder is ignored by git. Built executables and Android packages are attached to GitHub releases.
 
+## Game data addon
+
+The `addon/SuppleCompanionBridge` folder holds a passive WoW Forever addon that saves local character data. Copy `SuppleCompanionBridge` into `World of Warcraft\_forever_\Interface\AddOns\`, restart WoW Forever and enable **Supple Companion Bridge** at character select.
+
+The addon records gold, bag and bank item totals, equipped items and profession skill lines. It has no buttons, network calls or automation. WoW writes addon data when the UI reloads or the character logs out, so run `/reload` in game or log out after changes.
+
+On a Windows client running on the same PC as the game, **Pull from Game** on the character plan reads the latest `SuppleCompanionBridge.lua` file and updates level, currency, professions and matching crafting material Owned counts. The Android app does not show this button because it cannot read the game's local files. Normal Sync Now or automatic sync sends the pulled data to the host for Android to pick up.
+
+A pull reads the last save written by WoW. If the values are not current, run `/reload` or log out in game and pull again.
+
 ## Storage
 
 On Windows the local cache lives in `app-data/companion-data-cache.json` next to the executable. On Android it lives in the app's private data folder. It holds the cached document, the last host revision, a pending flag and the last sync status. The host URL and token are kept in `remote-config.json` in the same local folder. Nothing is written to `%APPDATA%` on Windows. The portable `app-data` override is turned off on Android because mobile apps have no writable folder next to the executable.
@@ -140,10 +150,12 @@ web/                     static UI, no build step
 src-tauri/               Tauri 2 shell in Rust for Windows and Android
   src/lib.rs             commands and app setup
   src/remote.rs          host HTTP client, cache, merge rules and app-data upload
+  src/game_data.rs       SavedVariables lookup and Lua data parser
   src/main.rs            entry point
   tauri.conf.json        window and portable storage settings
   gen/android/           Android Studio project and manifest settings
   icons/                 app icons
+addon/SuppleCompanionBridge/  WoW Forever addon for gold and inventory data
 ```
 
 ## Keeping both app repos in line

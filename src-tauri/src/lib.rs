@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use tauri::Manager;
 
+mod game_data;
 mod remote;
 
 
@@ -145,6 +146,11 @@ fn data_dir(app: tauri::AppHandle) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn pull_game_snapshot(name: String, realm: Option<String>) -> Result<String, String> {
+    game_data::pull_game_snapshot(&name, realm.as_deref())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[allow(unused_mut)]
@@ -168,7 +174,8 @@ pub fn run() {
             remote::remote_test,
             fetch_wowforeverdata,
             fetch_warcraftforever,
-            fetch_avatar_data_url
+            fetch_avatar_data_url,
+            pull_game_snapshot
         ])
         .run(context)
         .expect("error while running the companion app");
