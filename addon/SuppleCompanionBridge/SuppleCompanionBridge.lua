@@ -1,5 +1,5 @@
 local ADDON_NAME = "SuppleCompanionBridge"
-local DB_VERSION = 3
+local DB_VERSION = 4
 
 local PROFESSION_NAMES = {
   [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking",
@@ -12,7 +12,7 @@ local function clean_text(value)
   if type(value) ~= "string" then return "" end
   return value:match("^%s*(.-)%s*$") or ""
 end
-local pending = false
+local update_token = 0
 local frame = CreateFrame("Frame")
 
 local function item_info(id)
@@ -349,6 +349,18 @@ local function player_identity()
   return name, name:match("^(%S+)") or name
 end
 
+-- GetMoney can be unavailable or not ready during login. Return nil in that
+-- case so the snapshot never writes a fake 0; the companion keeps its last gold.
+local function read_money()
+  if type(GetMoney) == "function" then
+    local ok, value = pcall(GetMoney)
+    if ok and type(value) == "number" and value >= 0 then
+      return math.floor(value)
+    end
+  end
+  return nil
+end
+
 local function update_snapshot()
   local db = ensure_db()
   local name, first_name = player_identity()
@@ -356,10 +368,11 @@ local function update_snapshot()
   local realm = (GetRealmName and GetRealmName()) or (GetNormalizedRealmName and GetNormalizedRealmName()) or "Unknown"
   local localized_class, class_token = UnitClass("player")
   local localized_race, race_token = UnitRace("player")
-  local money = 0
-  if GetMoney then
-    local ok, value = pcall(GetMoney)
-    if ok and type(value) == "number" then money = value end
+  local key = tostring(realm) .. " - " .. tostring(name)
+  local previous = db.characters[key]
+  local money = read_money()
+  if money == nil and type(previous) == "table" and type(previous.money) == "number" then
+    money = previous.money
   end
   local talents, talent_tabs = collect_talents()
   local talent_nodes = collect_trait_talents()
@@ -372,7 +385,6 @@ local function update_snapshot()
     classToken = class_token or "",
     race = localized_race or "",
     raceToken = race_token or "",
-    money = money,
     savedAt = time(),
     items = collect_items(),
     equipped = collect_equipped(),
@@ -381,28 +393,118 @@ local function update_snapshot()
     talentTabs = talent_tabs,
     talentNodes = talent_nodes
   }
-  local key = tostring(realm) .. " - " .. tostring(name)
+  if money ~= nil then
+    snapshot.money = money
+  end
   db.characters[key] = snapshot
   if C_AddOns and type(C_AddOns.SaveAddOnData) == "function" then
     pcall(C_AddOns.SaveAddOnData, ADDON_NAME)
   end
 end
 
-local function schedule_update()
-  if pending then return end
-  pending = true
+-- Every event restarts the short timer (debounce) instead of being dropped while
+-- an update is already pending, so the last event (for example entering the
+-- world after the loading screen) always produces a fresh snapshot.
+local function schedule_update(delay)
+  update_token = update_token + 1
+  local token = update_token
   local function run()
-    pending = false
+    if token ~= update_token then return end
     local ok, err = pcall(update_snapshot)
     if not ok and type(SuppleCompanionBridgeDB) == "table" then
       SuppleCompanionBridgeDB.lastError = tostring(err)
     end
   end
   if C_Timer and type(C_Timer.After) == "function" then
-    C_Timer.After(1, run)
+    C_Timer.After(delay or 1, run)
   else
     run()
   end
+end
+
+local button_frame = nil
+
+local function reload_ui()
+  if type(C_UI) == "table" and type(C_UI.Reload) == "function" then
+    local ok = pcall(C_UI.Reload)
+    if ok then return true end
+  end
+  if type(ReloadUI) == "function" then
+    local ok = pcall(ReloadUI)
+    if ok then return true end
+  end
+  return false
+end
+
+local function save_button_position(frame)
+  local point, _, relative_point, x, y = frame:GetPoint(1)
+  if type(point) == "string" and type(relative_point) == "string" then
+    local db = ensure_db()
+    db.button = {
+      point = point,
+      relativePoint = relative_point,
+      x = tonumber(x) or 24,
+      y = tonumber(y) or -140
+    }
+  end
+end
+
+-- Small draggable button: captures the current character snapshot (gold, skills,
+-- talents, items), saves it immediately, and reloads the UI so WoW writes
+-- SavedVariables. Its position is remembered in SuppleCompanionBridgeDB.button.
+local function ensure_button()
+  if button_frame then return end
+  local parent_type = type(UIParent)
+  if parent_type ~= "table" and parent_type ~= "userdata" then return end
+  local ok, frame = pcall(CreateFrame, "Button", "SuppleCompanionBridgeSaveButton", UIParent, "UIPanelButtonTemplate")
+  if not ok or not frame then return end
+  if type(frame.SetMovable) ~= "function" or type(frame.SetScript) ~= "function" or type(frame.SetPoint) ~= "function" then
+    return
+  end
+
+  local db = ensure_db()
+  local pos = type(db.button) == "table" and db.button or nil
+  local point = (pos and type(pos.point) == "string" and pos.point ~= "") and pos.point or "TOPLEFT"
+  local relative_point = (pos and type(pos.relativePoint) == "string" and pos.relativePoint ~= "") and pos.relativePoint or "TOPLEFT"
+  local x = (pos and type(pos.x) == "number") and pos.x or 24
+  local y = (pos and type(pos.y) == "number") and pos.y or -140
+
+  frame:SetSize(116, 24)
+  frame:SetMovable(true)
+  if type(frame.EnableMouse) == "function" then frame:EnableMouse(true) end
+  if type(frame.SetClampedToScreen) == "function" then frame:SetClampedToScreen(true) end
+  if type(frame.SetFrameStrata) == "function" then frame:SetFrameStrata("MEDIUM") end
+  if type(frame.RegisterForDrag) == "function" then frame:RegisterForDrag("LeftButton") end
+  if type(frame.SetText) == "function" then frame:SetText("Save & Reload") end
+  if type(frame.ClearAllPoints) == "function" then frame:ClearAllPoints() end
+  frame:SetPoint(point, UIParent, relative_point, x, y)
+
+  frame:SetScript("OnDragStart", function(self)
+    if type(self.StartMoving) == "function" then self:StartMoving() end
+  end)
+  frame:SetScript("OnDragStop", function(self)
+    if type(self.StopMovingOrSizing) == "function" then self:StopMovingOrSizing() end
+    pcall(save_button_position, self)
+  end)
+  frame:SetScript("OnClick", function()
+    local saved, err = pcall(function()
+      update_snapshot()
+      if C_AddOns and type(C_AddOns.SaveAddOnData) == "function" then
+        pcall(C_AddOns.SaveAddOnData, ADDON_NAME)
+      end
+    end)
+    if not saved then
+      if type(print) == "function" then
+        print("Supple Companion Bridge: could not save the snapshot: " .. tostring(err))
+      end
+      return
+    end
+    if not reload_ui() and type(print) == "function" then
+      print("Supple Companion Bridge: snapshot saved. Use /reload or log out to write SavedVariables.")
+    end
+  end)
+  if type(frame.Show) == "function" then frame:Show() end
+  button_frame = frame
 end
 
 local events = {
@@ -426,11 +528,19 @@ frame:SetScript("OnEvent", function(_, event, arg1)
   if event == "ADDON_LOADED" then
     if arg1 == ADDON_NAME then
       ensure_db()
-      schedule_update()
+      pcall(ensure_button)
+      schedule_update(1)
     end
+  elseif event == "PLAYER_LOGIN" then
+    schedule_update(1)
+  elseif event == "PLAYER_ENTERING_WORLD" then
+    -- Money and skills can still be settling during the loading screen; refresh once in world.
+    pcall(ensure_button)
+    schedule_update(2)
   elseif event == "PLAYER_LOGOUT" then
+    update_token = update_token + 1
     pcall(update_snapshot)
   else
-    schedule_update()
+    schedule_update(1)
   end
 end)
