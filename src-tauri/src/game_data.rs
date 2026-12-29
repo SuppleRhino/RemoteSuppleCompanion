@@ -577,8 +577,13 @@ pub fn pick_folder() -> Result<Option<String>, String> {
 
 fn matching_snapshot<'a>(characters: &'a Value, name: &str, realm: Option<&str>) -> Option<&'a Value> {
     let wanted_name = name.trim().to_lowercase();
-    let mut best: Option<&Value> = None;
-    let mut best_ts = -1.0;
+    if wanted_name.is_empty() {
+        return None;
+    }
+    let wanted_realm = realm
+        .map(|value| value.trim().to_lowercase())
+        .filter(|value| !value.is_empty());
+    let mut best: Option<(&'a Value, u8, f64)> = None;
     let mut consider = |snap: &'a Value| {
         let Some(snap_name) = snap.get("name").and_then(Value::as_str) else {
             return;
@@ -586,23 +591,36 @@ fn matching_snapshot<'a>(characters: &'a Value, name: &str, realm: Option<&str>)
         if snap_name.trim().to_lowercase() != wanted_name {
             return;
         }
-        if let Some(wanted_realm) = realm {
-            if let Some(snap_realm) = snap.get("realm").and_then(Value::as_str) {
-                let wanted = wanted_realm.trim().to_lowercase();
-                let got = snap_realm.trim().to_lowercase();
-                if !wanted.is_empty() && !got.is_empty() && wanted != got {
-                    return;
+        let realm_rank = match wanted_realm.as_deref() {
+            Some(wanted) => {
+                let got = snap
+                    .get("realm")
+                    .and_then(Value::as_str)
+                    .map(|value| value.trim().to_lowercase())
+                    .unwrap_or_default();
+                if got.is_empty() {
+                    1
+                } else if got == wanted {
+                    2
+                } else {
+                    0
                 }
             }
-        }
+            None => 0,
+        };
         let ts = snap
             .get("savedAt")
             .and_then(Value::as_f64)
             .or_else(|| snap.get("savedAt").and_then(Value::as_i64).map(|v| v as f64))
             .unwrap_or(0.0);
-        if best.is_none() || ts >= best_ts {
-            best = Some(snap);
-            best_ts = ts;
+        let replace = match best {
+            None => true,
+            Some((_, best_rank, best_ts)) => {
+                realm_rank > best_rank || (realm_rank == best_rank && ts >= best_ts)
+            }
+        };
+        if replace {
+            best = Some((snap, realm_rank, ts));
         }
     };
     if let Some(list) = characters.as_array() {
@@ -614,7 +632,40 @@ fn matching_snapshot<'a>(characters: &'a Value, name: &str, realm: Option<&str>)
             consider(snap);
         }
     }
-    best
+    best.map(|(snap, _, _)| snap)
+}
+
+fn snapshot_labels(characters: &Value) -> Vec<String> {
+    let mut labels = Vec::new();
+    let mut add = |snap: &Value| {
+        let Some(name) = snap.get("name").and_then(Value::as_str) else {
+            return;
+        };
+        let realm = snap
+            .get("realm")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or("");
+        let label = if realm.is_empty() {
+            name.trim().to_string()
+        } else {
+            format!("{} ({realm})", name.trim())
+        };
+        if !label.is_empty() && !labels.contains(&label) {
+            labels.push(label);
+        }
+    };
+    if let Some(list) = characters.as_array() {
+        for snap in list {
+            add(snap);
+        }
+    } else if let Some(obj) = characters.as_object() {
+        for snap in obj.values() {
+            add(snap);
+        }
+    }
+    labels.sort();
+    labels
 }
 
 pub fn pull_game_snapshot(name: &str, realm: Option<&str>, saved_path: Option<&str>) -> Result<String, String> {
@@ -623,6 +674,7 @@ pub fn pull_game_snapshot(name: &str, realm: Option<&str>, saved_path: Option<&s
         return Err("No SuppleCompanionBridge game data was found. Choose your WoW Forever folder in Game Setup, install the addon, run /reload or log out in game, then try again.".to_string());
     }
     let mut last_error = String::new();
+    let mut found_labels: Vec<String> = Vec::new();
     for file in files {
         let text = match fs::read_to_string(&file) {
             Ok(text) => text,
@@ -646,6 +698,12 @@ pub fn pull_game_snapshot(name: &str, realm: Option<&str>, saved_path: Option<&s
             require_db_error(&file, &mut last_error);
             continue;
         };
+        last_error.clear();
+        for label in snapshot_labels(characters) {
+            if !found_labels.contains(&label) {
+                found_labels.push(label);
+            }
+        }
         if let Some(snapshot) = matching_snapshot(characters, name, realm) {
             return Ok(json!({
                 "file": file.to_string_lossy(),
@@ -655,9 +713,17 @@ pub fn pull_game_snapshot(name: &str, realm: Option<&str>, saved_path: Option<&s
         }
     }
     if last_error.is_empty() {
-        Err(format!(
-            "The game data file was found, but there is no saved snapshot for {name}. Log in to that character, run /reload or log out in WoW, then pull again."
-        ))
+        if found_labels.is_empty() {
+            Err(format!(
+                "The game data file was found, but it has no saved character snapshots yet. Log in to {name}, enable Supple Companion Bridge at character select, run /reload or log out in WoW, then pull again."
+            ))
+        } else {
+            found_labels.sort();
+            Err(format!(
+                "The game data file was found, but there is no saved snapshot for {name}. Snapshots in the file: {}. Check that the character name matches and that the addon is enabled for that character, then run /reload or log out in WoW and pull again.",
+                found_labels.join(", ")
+            ))
+        }
     } else {
         Err(last_error)
     }
@@ -714,6 +780,41 @@ SuppleCompanionBridgeDB = {
     fn rejects_unknown_snapshot_name() {
         let characters = json!({ "x": { "name": "Someone", "savedAt": 10 } });
         assert!(matching_snapshot(&characters, "Tester", None).is_none());
+    }
+
+    #[test]
+    fn matches_by_name_when_realm_label_differs() {
+        let characters = json!({
+            "Rhino - Supple": { "name": "Supple", "realm": "Rhino", "savedAt": 10 }
+        });
+        let snap = matching_snapshot(&characters, "supple", Some("Normal")).unwrap();
+        assert_eq!(snap["realm"], "Rhino");
+    }
+
+    #[test]
+    fn prefers_exact_realm_then_latest_snapshot() {
+        let characters = json!({
+            "other": { "name": "Tester", "realm": "Other", "savedAt": 20, "level": 40 },
+            "normal": { "name": "Tester", "realm": "Normal", "savedAt": 10, "level": 20 }
+        });
+        let exact = matching_snapshot(&characters, "Tester", Some("Normal")).unwrap();
+        assert_eq!(exact["level"], 20);
+        let fallback = matching_snapshot(&characters, "Tester", Some("PvP")).unwrap();
+        assert_eq!(fallback["level"], 40);
+        let latest = matching_snapshot(&characters, "Tester", None).unwrap();
+        assert_eq!(latest["level"], 40);
+    }
+
+    #[test]
+    fn lists_snapshot_labels_for_errors() {
+        let characters = json!({
+            "Rhino - Supple": { "name": "Supple", "realm": "Rhino" },
+            "Other - Tester": { "name": "Tester", "realm": "" }
+        });
+        assert_eq!(
+            snapshot_labels(&characters),
+            vec!["Supple (Rhino)".to_string(), "Tester".to_string()]
+        );
     }
 
     #[test]
