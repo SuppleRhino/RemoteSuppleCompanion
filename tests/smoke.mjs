@@ -195,6 +195,49 @@ async function main() {
     assert.equal((await page.locator('.topnav-link[aria-current="page"]').textContent()).trim(), "Settings");
     console.log("ok - Settings page holds character import" + (await page.locator("#remote-url").count() ? " and host connection" : ""));
 
+    // Classic is the default and keeps its warcraftcn styling + fonts.
+    await page.goto(`${base}/index.html`);
+    await page.waitForSelector("a.char-tile");
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme || ""), "");
+    assert.equal(await page.locator(".mode-pick").isHidden(), true);
+    const classicLook = await page.evaluate(() => ({
+      bodyFont: getComputedStyle(document.body).fontFamily,
+      tileBorder: getComputedStyle(document.querySelector("a.char-tile.wc-panel")).borderImageSource
+    }));
+    assert.match(classicLook.bodyFont, /Marcellus/);
+    assert.match(classicLook.tileBorder, /human-panel/);
+    console.log("ok - Classic is the default and keeps its fonts and warcraftcn frame");
+
+    // Modern theme: switchable Light/Dark modes, self-hosted fonts, persisted across pages.
+    await page.locator('.theme-switch [data-set-theme="modern"]').click();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "modern" && document.documentElement.dataset.mode === "light");
+    assert.equal(await page.locator(".mode-pick").isVisible(), true);
+    const modernFontsLoaded = await page.evaluate(() => Promise
+      .all([document.fonts.load('16px "Newsreader"'), document.fonts.load('16px "Familjen Grotesk"'), document.fonts.load('12px "DM Mono"')])
+      .then(lists => lists.every(list => list.length > 0)));
+    assert.equal(modernFontsLoaded, true);
+    const modernLight = await page.evaluate(() => ({
+      bg: getComputedStyle(document.body).backgroundColor,
+      h1: getComputedStyle(document.querySelector("h1")).fontFamily,
+      tileBorder: getComputedStyle(document.querySelector("a.char-tile.wc-panel")).borderImageSource
+    }));
+    assert.equal(modernLight.bg, "rgb(244, 236, 224)");
+    assert.match(modernLight.h1, /Newsreader/);
+    assert.equal(modernLight.tileBorder, "none");
+    await page.locator('.mode-pick [data-set-mode="dark"]').click();
+    await page.waitForFunction(() => document.documentElement.dataset.mode === "dark");
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(22, 14, 23)");
+    await page.goto(`${base}/tracked.html`);
+    await page.waitForSelector("#tracked a.char-tile");
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "modern");
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.mode), "dark");
+    await page.locator('.theme-switch [data-set-theme="classic"]').click();
+    await page.waitForFunction(() => !document.documentElement.dataset.theme);
+    assert.equal(await page.locator(".mode-pick").isHidden(), true);
+    assert.match(await page.evaluate(() => getComputedStyle(document.body).fontFamily), /Marcellus/);
+    await page.evaluate(() => { localStorage.removeItem("supple.theme"); localStorage.removeItem("supple.mode"); });
+    console.log("ok - Modern switches Light/Dark, loads self-hosted fonts, persists, and returns to Classic");
 
     // Mobile navigation touch targets and page fit.
     await page.setViewportSize({ width: 390, height: 844 });
@@ -216,7 +259,39 @@ async function main() {
     assert.equal(mobile.links.every(link => link.height >= 44), true, JSON.stringify(mobile.links));
     assert.equal(mobile.links.every(link => link.width >= 44), true, JSON.stringify(mobile.links));
     assert.equal(mobile.pageFits, true);
-    console.log("ok - mobile navigation targets are at least 44px and races page fits");
+    const mobileSwitch = await page.evaluate(() => [...document.querySelectorAll(".theme-switch button")]
+      .filter(btn => btn.offsetParent !== null)
+      .map(btn => {
+        const rect = btn.getBoundingClientRect();
+        return { text: btn.textContent.trim(), width: rect.width, height: rect.height };
+      }));
+    assert.equal(mobileSwitch.every(btn => btn.height >= 44 && btn.width >= 44), true, JSON.stringify(mobileSwitch));
+
+    // Modern on a phone: Home + Races fit, theme switch works from the scrolling top bar.
+    await page.locator('.theme-switch [data-set-theme="modern"]').click();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "modern");
+    await page.waitForTimeout(300);
+    const modernMobile = await page.evaluate(() => ({
+      pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
+      bg: getComputedStyle(document.body).backgroundColor,
+      modeButtons: [...document.querySelectorAll(".mode-pick button")].map(btn => {
+        const rect = btn.getBoundingClientRect();
+        return { height: rect.height, width: rect.width };
+      })
+    }));
+    assert.equal(modernMobile.pageFits, true);
+    assert.equal(modernMobile.bg, "rgb(244, 236, 224)");
+    assert.equal(modernMobile.modeButtons.every(btn => btn.height >= 44 && btn.width >= 44), true, JSON.stringify(modernMobile.modeButtons));
+    await page.goto(`${base}/index.html`);
+    await page.waitForSelector("a.char-tile");
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "modern");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true);
+    await page.goto(`${base}/character.html?id=chr_smoke`);
+    await page.waitForSelector("#plan-head h1");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true);
+    assert.equal(await page.locator("#plan-head h1").isVisible(), true);
+    await page.evaluate(() => { localStorage.removeItem("supple.theme"); localStorage.removeItem("supple.mode"); });
+    console.log("ok - Modern mobile pages fit and mode switches meet 44px touch targets");
 
     check("no browser errors", () => assert.deepEqual(errors, []));
     console.log("smoke tests passed");

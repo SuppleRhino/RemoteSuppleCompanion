@@ -112,6 +112,12 @@ section + section{margin-top:20px}
 
 .settings-note{font-size:13px}
 
+/* Keep mobile roster tiles readable: home.css already stacks them at 700px,
+   but the denser desktop grid above would otherwise win by source order. */
+@media (max-width:700px){
+  .tracked-list,.tracked-list[data-cols]{grid-template-columns:1fr!important}
+}
+
 /* Keep mobile navigation targets at 44px. */
 @media (max-width:760px){
   .topnav-brand{height:44px}

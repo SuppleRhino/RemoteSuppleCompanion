@@ -140,6 +140,12 @@ On first run, existing `wowforever.characters.v1` localStorage data is moved int
 
 All links and asset paths in `web/` are relative.
 
+## Themes
+
+Classic WoW is the default look. The **Classic / Modern** switch in the top bar opens the modern Supper Club theme, and **Light / Dark** appears beside it while Modern is selected. The choice is saved per device in `localStorage` (`supple.theme`, `supple.mode`) and follows you across pages, including on Android.
+
+Classic keeps the warcraftcn frames, plaques, buttons, icons and LifeCraft lettering. Modern styles live in `web/assets/modern.css` behind `html[data-theme="modern"]`, and its fonts (Newsreader, Familjen Grotesk, DM Mono) are self-hosted in `web/assets/fonts/` so the pages still work offline. On narrow screens the top bar scrolls sideways to reach the appearance switch.
+
 ## Character features
 
 Each character can be marked Planned or Created. Created characters have a level from 1 to 60. Talent points start at level 10 and increase by one per level, so a level 20 character has 11 points and a level 60 character has 51.
@@ -178,7 +184,7 @@ cargo test --manifest-path src-tauri\Cargo.toml
 cargo build --release --manifest-path src-tauri\Cargo.toml
 ```
 
-`test:smoke` starts a local static server and checks the home tile, level `+1`, craft add item, Game Setup panel, mobile navigation targets and browser errors. `SMOKE_CHANNEL=chrome` uses an installed Chrome; on CI the workflow runs `npx playwright install --with-deps chromium` and leaves the variable unset. GitHub Actions runs the smoke test, Rust tests and a Windows release build. A separate CI job builds an unsigned Android APK with the same Tauri command used locally.
+`test:smoke` starts a local static server and checks the home tile, level `+1`, craft add item, Game Setup panel, Classic as the default, the Modern Light/Dark switch with self-hosted fonts and persistence, mobile navigation targets, mobile page fit and browser errors. `SMOKE_CHANNEL=chrome` uses an installed Chrome; on CI the workflow runs `npx playwright install --with-deps chromium` and leaves the variable unset. GitHub Actions runs the smoke test, Rust tests and a Windows release build. A separate CI job builds an unsigned Android APK with the same Tauri command used locally.
 
 ## Keeping both app repos in line
 
@@ -200,6 +206,7 @@ Unofficial personal fan project. World of Warcraft and WoW: Forever names, icons
 | Source | What it supplied |
 | --- | --- |
 | [TheOrcDev/warcraftcn-ui](https://github.com/TheOrcDev/warcraftcn-ui) | Frame, plaque, button and surface art, plus the 9-slice layout approach |
+| [Newsreader](https://fonts.google.com/specimen/Newsreader), [Familjen Grotesk](https://fonts.google.com/specimen/Familjen+Grotesk), [DM Mono](https://fonts.google.com/specimen/DM+Mono) | Modern theme display, UI and data fonts, self-hosted under the SIL Open Font License |
 | [wowforever.gg races page](https://wowforever.gg/en/races/) | Race, faction and class data, dated 30 October 2026 |
 | [Wowhead Forever profession guide](https://www.wowhead.com/forever/guide/wow-forever-profession-pairings-by-class-35082) | Leveling profession pairs by class |
 | [talentsforever.com](https://talentsforever.com) | Talent trees, rank text and icons, CC BY 4.0, data export dated 21 December 2026 | |

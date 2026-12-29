@@ -180,6 +180,29 @@ img{max-width:100%}
 .sync-pill.offline{color:#ffb3b3;border-color:rgba(255,140,140,.55);background:rgba(180,50,50,.12)}
 .sync-pill.conflict{color:#ffd29d;border-color:rgba(255,170,90,.6);background:rgba(255,140,60,.1)}
 
+/* Appearance switch: Classic stays default, Modern adds Light/Dark. */
+.theme-switch{display:inline-flex;align-items:center;gap:4px;flex:none;margin-left:4px}
+.theme-pick,.mode-pick{display:inline-flex;align-items:center;gap:2px}
+.mode-pick{padding-left:5px;border-left:1px solid rgba(200,162,74,.28)}
+.mode-pick[hidden]{display:none}
+.theme-switch button{
+  height:30px;
+  padding:0 8px;
+  border:1px solid transparent;
+  background:transparent;
+  font-family:var(--font-label);
+  font-size:9px;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  color:#a9b1bd;
+  cursor:pointer;
+  white-space:nowrap;
+  transition:color 120ms, border-color 120ms, background 120ms;
+}
+.theme-switch button:hover{color:var(--gold-hi);border-color:rgba(200,162,74,.35)}
+.theme-switch button[aria-pressed="true"]{color:var(--gold-hi);border-color:rgba(200,162,74,.45);background:rgba(244,207,31,.06)}
+.theme-switch button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
 .sync-notice{
   position:fixed;
   top:calc(var(--topnav-h) + var(--safe-top) + 12px);
@@ -394,6 +417,13 @@ img{max-width:100%}
   background:rgba(0,0,0,.3);
 }
 
+/* Between phone and desktop the appearance switch makes the bar scroll sideways. */
+@media (min-width:761px) and (max-width:860px){
+  .topnav-inner{overflow-x:auto;gap:4px;scrollbar-width:none}
+  .topnav-inner::-webkit-scrollbar{display:none}
+  .topnav-brand,.topnav-link,.sync-pill,.theme-switch{flex:none}
+}
+
 @media (max-width:760px){
   :root{--nav-h:0px}
   .topnav-inner{
@@ -407,6 +437,8 @@ img{max-width:100%}
   .topnav-brand{font-size:15px;padding:0 4px 0 0;height:44px;display:inline-flex;align-items:center;flex:none}
   .topnav-link{padding:0 8px;font-size:9px;letter-spacing:.08em;height:44px;flex:none}
   .sync-pill{height:44px;padding:0 8px;font-size:8px;letter-spacing:.06em}
+  .theme-switch{margin-left:0}
+  .theme-switch button{height:44px;padding:0 8px}
   .sync-notice{top:calc(var(--topnav-h) + var(--safe-top) + 8px);left:8px;right:8px;max-width:none;margin-left:0}
   .wrap{padding:0 16px}
   .wc-keep{border-width:16px;border-image-slice:26 fill;border-image-width:16px}
